@@ -1,0 +1,2470 @@
+' 🔥 MÉTHODE 11 : METTRE À JOUR LE COMPTEUR
+    Private Sub MettreAJourCompteur()
+        Try
+            If lblCompteurTest IsNot Nothing AndAlso dgvListeDevis.DataSource IsNot Nothing Then
+                Dim dt As DataTable = CType(dgvListeDevis.DataSource, DataTable)
+                Dim total As Integer = dt.Rows.Count
+                Dim montantTotal As Decimal = 0
+
+                ' Calculer avec MontantHT depuis la base (pas depuis TableLignesDevis)
+                If dt.Columns.Contains("MontantHT") Then
+                    For Each row As DataRow In dt.Rows
+                        If Not IsDBNull(row("MontantHT")) Then
+                            montantTotal += CDec(row("MontantHT"))
+                        End If
+                    Next
+
+                    ' 🔥 FORMAT AMÉLIORÉ : Plus compact
+                    If total = 0 Then
+                        lblCompteurTest.Text = "📋 Aucun devis"
+                        lblCompteurTest.ForeColor = Color.FromArgb(149, 165, 166)
+                    ElseIf total = 1 Then
+                        lblCompteurTest.Text = $"📋 1 devis | 💰 {montantTotal:N0} FCFA"
+                        lblCompteurTest.ForeColor = Color.FromArgb(46, 204, 113)
+                    Else
+                        lblCompteurTest.Text = $"📋 {total} devis | 💰 {montantTotal:N0} FCFA"
+                        lblCompteurTest.ForeColor = Color.FromArgb(46, 204, 113)
+                    End If
+                Else
+                    lblCompteurTest.Text = $"📋 {total} devis"
+                    lblCompteurTest.ForeColor = If(total > 0, Color.FromArgb(46, 204, 113), Color.FromArgb(149, 165, 166))
+                End If
+            End If
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur compteur: {ex.Message}")
+        End Try
+    End Sub
+
+    ' 🔥 MÉTHODE 12 : ACTUALISER APRÈS MODIFICATIONS
+    Private Sub ActualiserRecherche()
+        Try
+            If Not String.IsNullOrWhiteSpace(txtRechercheTest?.Text) Then
+                RechercherDansDevis(txtRechercheTest.Text)
+            Else
+                dgvListeDevis.DataSource = dtDevisComplet
+                MettreAJourCompteur()
+            End If
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur actualisation: {ex.Message}")
+        End Try
+    End Sub
+
+    ' 🔥 NOUVELLE MÉTHODE : Actualiser automatiquement les données après actions
+    Private Sub ActualiserDonneesApresAction(typeAction As String, devisID As Integer, nouveauStatut As String)
+        Try
+            Console.WriteLine($"🔄 Actualisation automatique - Action: {typeAction}, DevisID: {devisID}, Statut: {nouveauStatut}")
+
+            ' 1. METTRE À JOUR LE STATUT DANS LA BASE
+            MettreAJourStatutDevis(devisID, nouveauStatut)
+
+            ' 2. ATTENDRE UN PETIT DÉLAI POUR QUE LES DONNÉES SOIENT BIEN ÉCRITES
+            System.Threading.Thread.Sleep(500)
+
+            ' 3. RECHARGER LES DONNÉES COMPLÈTES DEPUIS LA BASE
+            ChargerDevis()
+
+            ' 4. DIAGNOSTIC DES COMMENTAIRES SI C'EST UN RETOUR
+            If typeAction.ToUpper() = "RETOUR" Then
+                DiagnostiquerCommentairesRetour()
+            End If
+
+            ' 5. RESTAURER LA RECHERCHE ACTIVE SI NÉCESSAIRE
+            If txtRechercheTest IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(txtRechercheTest.Text) Then
+                RechercherDansDevis(txtRechercheTest.Text)
+            End If
+
+            ' 6. RECONFIGURER LES COLONNES
+            ConfigurerColonnesListeDevis()
+
+            ' 7. METTRE À JOUR LE COMPTEUR
+            MettreAJourCompteur()
+
+            ' 8. REPOSITION SUR LE DEVIS CONCERNÉ
+            RepositionnerSurDevis(devisID)
+
+            ' 9. RECONFIGURER LES BOUTONS
+            GererAutresBoutons(nouveauStatut)
+            GererBoutonCreerFacture()
+
+            Console.WriteLine($"✅ Actualisation automatique terminée")
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur actualisation automatique: {ex.Message}")
+        End Try
+    End Sub
+
+    ' 🔥 NOUVELLE MÉTHODE : Repositionner sur un devis spécifique
+    Private Sub RepositionnerSurDevis(devisID As Integer)
+        Try
+            For Each row As DataGridViewRow In dgvListeDevis.Rows
+                If Not row.IsNewRow AndAlso row.Cells("DevisID").Value IsNot Nothing Then
+                    If CInt(row.Cells("DevisID").Value) = devisID Then
+                        dgvListeDevis.CurrentCell = row.Cells(0)
+                        dgvListeDevis.FirstDisplayedScrollingRowIndex = row.Index
+                        Console.WriteLine($"✅ Repositionné sur devis {devisID}")
+                        Return
+                    End If
+                End If
+            Next
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur repositionnement: {ex.Message}")
+        End Try
+    End Sub
+
+    ' 🔥 NOUVELLE MÉTHODE : Forcer le rafraîchissement complet
+    Public Sub ForceRefreshDevis()
+        Try
+            Console.WriteLine("🔄 Rafraîchissement forcé des devis...")
+
+            ' Sauvegarder la position actuelle
+            Dim devisIDActuel As Integer = 0
+            If dgvListeDevis.CurrentRow IsNot Nothing AndAlso dgvListeDevis.CurrentRow.Cells("DevisID").Value IsNot Nothing Then
+                devisIDActuel = CInt(dgvListeDevis.CurrentRow.Cells("DevisID").Value)
+            End If
+
+            ' Recharger complètement
+            ChargerDevis()
+
+            ' Restaurer la position
+            If devisIDActuel > 0 Then
+                RepositionnerSurDevis(devisIDActuel)
+            End If
+
+            ' Restaurer la recherche si active
+            If txtRechercheTest IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(txtRechercheTest.Text) Then
+                RechercherDansDevis(txtRechercheTest.Text)
+            End If
+
+            Console.WriteLine("✅ Rafraîchissement forcé terminé")
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur rafraîchissement forcé: {ex.Message}")
+        End Try
+    End Sub
+    ' 🔥 NOUVELLE MÉTHODE : Diagnostic des commentaires de retour
+    Private Sub DiagnostiquerCommentairesRetour()
+        Try
+            Console.WriteLine("🔍 === DIAGNOSTIC COMMENTAIRES RETOUR ===")
+
+            ' Vérifier la structure de la table RetourDevis
+            Dim queryStructure As String = "SELECT TOP 1 * FROM RetourDevis WHERE Commentaires IS NOT NULL OR Commentaire IS NOT NULL"
+            Dim dtStructure As DataTable = DbHelper.GetData(queryStructure, New SqlParameter() {})
+
+            If dtStructure.Rows.Count > 0 Then
+                Console.WriteLine("📋 Colonnes disponibles dans RetourDevis :")
+                For Each column As DataColumn In dtStructure.Columns
+                    Console.WriteLine($"   - {column.ColumnName} ({column.DataType.Name})")
+                Next
+
+                ' Vérifier les données
+                Dim row As DataRow = dtStructure.Rows(0)
+                If dtStructure.Columns.Contains("Commentaires") Then
+                    Console.WriteLine($"   Exemple Commentaires: '{If(IsDBNull(row("Commentaires")), "NULL", row("Commentaires").ToString())}'")
+                End If
+                If dtStructure.Columns.Contains("Commentaire") Then
+                    Console.WriteLine($"   Exemple Commentaire: '{If(IsDBNull(row("Commentaire")), "NULL", row("Commentaire").ToString())}'")
+                End If
+            End If
+
+            ' Vérifier le DataGridView
+            Console.WriteLine("📊 Colonnes dans le DataGridView :")
+            For Each column As DataGridViewColumn In dgvListeDevis.Columns
+                Console.WriteLine($"   - {column.Name}: Visible={column.Visible}, Width={column.Width}")
+            Next
+
+            Console.WriteLine("=======================================")
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur diagnostic: {ex.Message}")
+        End Try
+    End Sub
+    ' 🔥 NOUVELLE MÉTHODE : Forcer l'affichage des commentaires de retour
+    Private Sub ForcerAffichageCommentairesRetour()
+        Try
+            ' Vérifier si la colonne existe et la rendre visible
+            If dgvListeDevis.Columns.Contains("CommentaireRetour") Then
+                dgvListeDevis.Columns("CommentaireRetour").Visible = True
+                dgvListeDevis.Columns("CommentaireRetour").Width = 200
+                dgvListeDevis.Columns("CommentaireRetour").HeaderText = "Commentaire Retour"
+
+                ' Parcourir les lignes pour vérifier les données
+                Dim compteurCommentaires As Integer = 0
+                For Each row As DataGridViewRow In dgvListeDevis.Rows
+                    If Not row.IsNewRow AndAlso row.Cells("CommentaireRetour").Value IsNot Nothing Then
+                        Dim commentaire As String = row.Cells("CommentaireRetour").Value.ToString()
+                        If Not String.IsNullOrEmpty(commentaire) Then
+                            compteurCommentaires += 1
+                            Console.WriteLine($"   Commentaire trouvé: '{commentaire}'")
+                        End If
+                    End If
+                Next
+
+                Console.WriteLine($"✅ {compteurCommentaires} commentaires de retour trouvés dans le DGV")
+            Else
+                Console.WriteLine("❌ Colonne CommentaireRetour introuvable dans le DGV")
+            End If
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur forçage commentaires: {ex.Message}")
+        End Try
+    End Sub
+    ' 🔥 NOUVELLE MÉTHODE : Restaurer tous les devis sans filtre
+    Private Sub RestaurerTousLesDevis()
+        Try
+            Console.WriteLine("🔄 Restauration FORCÉE de tous les devis...")
+
+            ' 🔥 SOLUTION : Recharger depuis la base au lieu d'utiliser dtDevisComplet
+            ChargerDevis() ' Recharge complètement depuis la base de données
+
+            ' Réinitialiser les filtres de recherche
+            If txtRechercheTest IsNot Nothing Then
+                txtRechercheTest.Text = ""
+            End If
+
+            ' Désélectionner tout
+            DésélectionnerComplètementDGV()
+
+            ' 🔥 NOUVEAU : Mettre à jour le compteur avec la somme totale
+            MettreAJourCompteurComplet()
+
+            ' Désactiver les boutons
+            DesactiverTousBoutons()
+
+            ' Vider les champs
+            ViderChampsDetail()
+
+            Console.WriteLine($"✅ TOUS les devis restaurés depuis la base de données")
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur restauration tous devis: {ex.Message}")
+            ' En cas d'erreur, forcer le rechargement
+            ChargerDevis()
+        End Try
+    End Sub
+    ' 🔥 NOUVELLE MÉTHODE : Compteur complet avec somme pour restauration
+    Private Sub MettreAJourCompteurComplet()
+        Try
+            If dtDevisCompletAvecStats Is Nothing OrElse dtDevisCompletAvecStats.Rows.Count = 0 Then
+                If lblCompteurTest IsNot Nothing Then
+                    lblCompteurTest.Text = "📋 Devis : 0 total | 💰 Montant HT : 0 FCFA"
+                    lblCompteurTest.ForeColor = Color.FromArgb(231, 76, 60)
+                End If
+                Return
+            End If
+
+            Dim nombreTotal As Integer = dtDevisCompletAvecStats.Rows.Count
+            Dim sommeTotal As Decimal = 0
+
+            ' Calculer la somme totale de tous les devis
+            For Each row As DataRow In dtDevisCompletAvecStats.Rows
+                If Not IsDBNull(row("MontantHT")) Then
+                    sommeTotal += Convert.ToDecimal(row("MontantHT"))
+                End If
+            Next
+
+            ' Formater la somme avec des espaces pour les milliers
+            Dim sommeFormatee As String = sommeTotal.ToString("N0").Replace(",", " ") & " FCFA"
+
+            ' Mettre à jour l'affichage
+            If lblCompteurTest IsNot Nothing Then
+                lblCompteurTest.Text = $"📋 Devis : {nombreTotal} total | 💰 Montant HT : {sommeFormatee}"
+                lblCompteurTest.ForeColor = Color.FromArgb(46, 204, 113)
+            End If
+
+            Console.WriteLine($"✅ Compteur mis à jour : {nombreTotal} devis, Montant total : {sommeFormatee}")
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur mise à jour compteur complet: {ex.Message}")
+            ' Fallback sur la méthode originale
+            MettreAJourCompteur()
+        End Try
+    End Sub
+    ' 🔥 NOUVELLE MÉTHODE : Export Excel complet et optimisé
+    Private Sub ExporterVersExcelComplet(dtSource As DataTable, cheminFichier As String)
+        Dim xlApp As Object = Nothing
+        Dim xlWorkbook As Object = Nothing
+
+        Try
+            xlApp = CreateObject("Excel.Application")
+            xlApp.Visible = False
+            xlWorkbook = xlApp.Workbooks.Add()
+            Dim xlWorksheet As Object = xlWorkbook.Worksheets(1)
+            xlWorksheet.Name = "Export Devis"
+
+            ' En-tête principal
+            xlWorksheet.Cells(1, 1) = "VERNET - EXPORT DEVIS"
+            xlWorksheet.Range("A1:J1").Merge()
+            xlWorksheet.Range("A1").Font.Bold = True
+            xlWorksheet.Range("A1").Font.Size = 16
+            xlWorksheet.Range("A1").HorizontalAlignment = -4108
+            xlWorksheet.Range("A1").Interior.Color = RGB(52, 152, 219)
+            xlWorksheet.Range("A1").Font.Color = RGB(255, 255, 255)
+
+            ' Informations d'export
+            xlWorksheet.Cells(3, 1) = "Date d'export :"
+            xlWorksheet.Cells(3, 2) = Date.Now.ToString("dd/MM/yyyy HH:mm:ss")
+            xlWorksheet.Cells(3, 4) = "Nombre de devis :"
+            xlWorksheet.Cells(3, 5) = dtSource.Rows.Count
+            xlWorksheet.Cells(3, 7) = "Exporté par :"
+            xlWorksheet.Cells(3, 8) = Environment.UserName
+
+            ' 🔥 EN-TÊTES AVEC MontantHT
+            Dim headers() As String = {
+                "N° Devis", "Projet", "Date", "Statut", "Objet",
+                "Montant HT", "N° Projet", "Décision Client", "Commentaire Retour", "Commentaire Dépôt"
+            }
+
+            For i As Integer = 0 To headers.Length - 1
+                xlWorksheet.Cells(5, i + 1) = headers(i)
+            Next
+
+            xlWorksheet.Range("A5:J5").Font.Bold = True
+            xlWorksheet.Range("A5:J5").Interior.Color = RGB(46, 204, 113)
+            xlWorksheet.Range("A5:J5").Font.Color = RGB(255, 255, 255)
+            xlWorksheet.Range("A5:J5").Borders.LineStyle = 1
+
+            ' Données
+            Dim row As Integer = 6
+            Dim totalMontant As Decimal = 0
+
+            For Each dataRow As DataRow In dtSource.Rows
+                Try
+                    xlWorksheet.Cells(row, 1) = ObtenirValeurSecure(dataRow, "NumeroDevis")
+                    xlWorksheet.Cells(row, 2) = ObtenirValeurSecure(dataRow, "NomProjet")
+
+                    If dtSource.Columns.Contains("DateDevis") AndAlso Not IsDBNull(dataRow("DateDevis")) Then
+                        xlWorksheet.Cells(row, 3) = CDate(dataRow("DateDevis")).ToString("dd/MM/yyyy")
+                    End If
+
+                    Dim statut As String = ObtenirValeurSecure(dataRow, "StatutDevis")
+                    xlWorksheet.Cells(row, 4) = statut
+                    ColorierCelluleStatut(xlWorksheet.Cells(row, 4), statut)
+
+                    xlWorksheet.Cells(row, 5) = ObtenirValeurSecure(dataRow, "ObjetDevis")
+
+                    ' 🔥 MONTANT HT au lieu de TTC
+                    If dtSource.Columns.Contains("MontantHT") AndAlso Not IsDBNull(dataRow("MontantHT")) Then
+                        Dim montant As Decimal = CDec(dataRow("MontantHT"))
+                        xlWorksheet.Cells(row, 6) = montant.ToString("N0") & " FCFA"
+                        totalMontant += montant
+                    End If
+
+                    xlWorksheet.Cells(row, 7) = ObtenirValeurSecure(dataRow, "NumeroProjet")
+                    xlWorksheet.Cells(row, 8) = ObtenirValeurSecure(dataRow, "DecisionClient")
+                    xlWorksheet.Cells(row, 9) = ObtenirValeurSecure(dataRow, "CommentaireRetour")
+                    xlWorksheet.Cells(row, 10) = ObtenirValeurSecure(dataRow, "CommentaireDepot")
+
+                    row += 1
+
+                Catch rowEx As Exception
+                    Console.WriteLine($"Erreur ligne {row}: {rowEx.Message}")
+                    row += 1
+                    Continue For
+                End Try
+            Next
+
+            ' Totaux
+            Dim totalRow As Integer = row + 1
+            xlWorksheet.Cells(totalRow, 1) = "TOTAUX"
+            xlWorksheet.Range($"A{totalRow}:E{totalRow}").Merge()
+            xlWorksheet.Range($"A{totalRow}").Font.Bold = True
+            xlWorksheet.Range($"A{totalRow}").HorizontalAlignment = -4108
+            xlWorksheet.Range($"A{totalRow}").Interior.Color = RGB(255, 255, 0)
+
+            xlWorksheet.Cells(totalRow, 6) = totalMontant.ToString("N0") & " FCFA"
+            xlWorksheet.Cells(totalRow, 6).Font.Bold = True
+            xlWorksheet.Cells(totalRow, 6).Interior.Color = RGB(255, 255, 0)
+
+            xlWorksheet.Columns.AutoFit()
+            xlWorksheet.Range($"A5:J{row - 1}").Borders.LineStyle = 1
+            xlWorksheet.Range("A6").Select()
+            xlApp.ActiveWindow.FreezePanes = True
+
+            xlWorkbook.SaveAs(cheminFichier)
+            Console.WriteLine($"✅ Export Excel complet terminé avec MontantHT")
+
+        Finally
+            If xlWorkbook IsNot Nothing Then
+                xlWorkbook.Close(False)
+                System.Runtime.InteropServices.Marshal.ReleaseComObject(xlWorkbook)
+            End If
+            If xlApp IsNot Nothing Then
+                xlApp.Quit()
+                System.Runtime.InteropServices.Marshal.ReleaseComObject(xlApp)
+            End If
+            GC.Collect()
+            GC.WaitForPendingFinalizers()
+        End Try
+    End Sub
+    ' 🔥 MÉTHODES UTILITAIRES POUR L'EXPORT EXCEL
+    Private Function ObtenirValeurSecure(row As DataRow, columnName As String) As String
+        Try
+            If row.Table.Columns.Contains(columnName) AndAlso Not IsDBNull(row(columnName)) Then
+                Return row(columnName).ToString()
+            End If
+            Return ""
+        Catch
+            Return ""
+        End Try
+    End Function
+
+    Private Sub ColorierCelluleStatut(cellule As Object, statut As String)
+        Try
+            Select Case statut.ToUpper()
+                Case "BROUILLON"
+                    cellule.Interior.Color = RGB(149, 165, 166)
+                    cellule.Font.Color = RGB(255, 255, 255)
+                Case "ENVOYÉ", "ENVOYE"
+                    cellule.Interior.Color = RGB(52, 152, 219)
+                    cellule.Font.Color = RGB(255, 255, 255)
+                Case "DÉPOSÉ", "DEPOSE"
+                    cellule.Interior.Color = RGB(255, 165, 0)
+                    cellule.Font.Color = RGB(255, 255, 255)
+                Case "ACCEPTÉ", "ACCEPTE"
+                    cellule.Interior.Color = RGB(46, 204, 113)
+                    cellule.Font.Color = RGB(255, 255, 255)
+                Case "REFUSÉ", "REFUSE"
+                    cellule.Interior.Color = RGB(231, 76, 60)
+                    cellule.Font.Color = RGB(255, 255, 255)
+                Case "RETOURNÉ", "RETOURNE"
+                    cellule.Interior.Color = RGB(155, 89, 182)
+                    cellule.Font.Color = RGB(255, 255, 255)
+                Case "RÉVISION", "REVISIONS"
+                    cellule.Interior.Color = RGB(243, 156, 18)
+                    cellule.Font.Color = RGB(255, 255, 255)
+                Case "FACTURÉ", "FACTURE"
+                    cellule.Interior.Color = RGB(46, 204, 113)
+                    cellule.Font.Color = RGB(255, 255, 255)
+                Case Else
+                    cellule.Interior.Color = RGB(220, 220, 220)
+                    cellule.Font.Color = RGB(0, 0, 0)
+            End Select
+            cellule.Font.Bold = True
+        Catch ex As Exception
+            Console.WriteLine($"Erreur colorisation: {ex.Message}")
+        End Try
+    End Sub
+    ' 🔥 5. NOUVEAU LAYOUT : Contrôles de recherche remontés
+    Private Sub AjouterControlesRecherche()
+        Try
+            Dim dgvX As Integer = dgvListeDevis.Location.X
+            Dim dgvY As Integer = dgvListeDevis.Location.Y
+
+            ' 🔍 LABEL RECHERCHE (plus haut, ligne unique)
+            Dim lblRecherche As New Label()
+            lblRecherche.Text = "🔍 Rechercher :"
+            lblRecherche.Location = New Point(dgvX, dgvY - 50) ' 🔥 REMONTÉ : -55 → -50
+            lblRecherche.Size = New Size(100, 22)
+            lblRecherche.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+            lblRecherche.ForeColor = Color.DarkBlue
+            Me.Controls.Add(lblRecherche)
+
+            ' 📝 TEXTBOX RECHERCHE
+            txtRechercheTest = New TextBox()
+            txtRechercheTest.Location = New Point(dgvX + 105, dgvY - 50) ' 🔥 REMONTÉ
+            txtRechercheTest.Size = New Size(180, 22) ' 🔥 RÉDUIT : 200 → 180
+            txtRechercheTest.Font = New System.Drawing.Font("Segoe UI", 9)
+            AddHandler txtRechercheTest.TextChanged, AddressOf RechercheTest_TextChanged
+            Me.Controls.Add(txtRechercheTest)
+
+            ' ❌ BOUTON EFFACER (plus compact)
+            Dim btnEffacer As New Button()
+            btnEffacer.Text = "❌"
+            btnEffacer.Location = New Point(dgvX + 290, dgvY - 50) ' 🔥 AJUSTÉ
+            btnEffacer.Size = New Size(25, 22) ' 🔥 PLUS COMPACT
+            btnEffacer.BackColor = Color.FromArgb(231, 76, 60)
+            btnEffacer.ForeColor = Color.White
+            btnEffacer.FlatStyle = FlatStyle.Flat
+            btnEffacer.Font = New System.Drawing.Font("Segoe UI", 8)
+            AddHandler btnEffacer.Click, AddressOf EffacerRecherche_Click
+            Me.Controls.Add(btnEffacer)
+
+            ' 🔽 BOUTON FILTRER (plus compact)
+            Dim btnFiltrer As New Button()
+            btnFiltrer.Text = "🔽 Filtrer"
+            btnFiltrer.Location = New Point(dgvX + 320, dgvY - 50) ' 🔥 AJUSTÉ
+            btnFiltrer.Size = New Size(65, 22) ' 🔥 PLUS COMPACT
+            btnFiltrer.BackColor = Color.FromArgb(155, 89, 182)
+            btnFiltrer.ForeColor = Color.White
+            btnFiltrer.FlatStyle = FlatStyle.Flat
+            btnFiltrer.Font = New System.Drawing.Font("Segoe UI", 8, FontStyle.Bold)
+            AddHandler btnFiltrer.Click, AddressOf AfficherMenuFiltrer_Click
+            Me.Controls.Add(btnFiltrer)
+
+            ' 📊 BOUTON STATS (plus compact)
+            Dim btnStats As New Button()
+            btnStats.Text = "📊 Stats"
+            btnStats.Location = New Point(dgvX + 390, dgvY - 50) ' 🔥 AJUSTÉ
+            btnStats.Size = New Size(65, 22) ' 🔥 PLUS COMPACT
+            btnStats.BackColor = Color.FromArgb(46, 204, 113)
+            btnStats.ForeColor = Color.White
+            btnStats.FlatStyle = FlatStyle.Flat
+            btnStats.Font = New System.Drawing.Font("Segoe UI", 8, FontStyle.Bold)
+            AddHandler btnStats.Click, AddressOf AfficherStats_Click
+            Me.Controls.Add(btnStats)
+
+            ' 📤 BOUTON EXPORT (plus compact)
+            Dim btnExport As New Button()
+            btnExport.Text = "📤 Export"
+            btnExport.Location = New Point(dgvX + 460, dgvY - 50) ' 🔥 AJUSTÉ
+            btnExport.Size = New Size(65, 22) ' 🔥 PLUS COMPACT
+            btnExport.BackColor = Color.FromArgb(52, 152, 219)
+            btnExport.ForeColor = Color.White
+            btnExport.FlatStyle = FlatStyle.Flat
+            btnExport.Font = New System.Drawing.Font("Segoe UI", 8, FontStyle.Bold)
+            AddHandler btnExport.Click, AddressOf ExporterDevis_Click
+            Me.Controls.Add(btnExport)
+
+            ' Mettre au premier plan
+            lblRecherche.BringToFront()
+            txtRechercheTest.BringToFront()
+            btnEffacer.BringToFront()
+            btnFiltrer.BringToFront()
+            btnStats.BringToFront()
+            btnExport.BringToFront()
+
+            Console.WriteLine("✅ Contrôles de recherche REMONTÉS et COMPACTS créés")
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur création contrôles: {ex.Message}")
+        End Try
+    End Sub
+    Private Sub InitialiserLayoutOptimise()
+        Try
+            Console.WriteLine("🎨 Initialisation layout optimisé...")
+
+            ' Supprimer tout ancien layout
+            SupprimerAnciensControles()
+
+            ' Attendre que le form soit complètement chargé
+            Application.DoEvents()
+
+            ' Créer le nouveau layout optimisé
+            AjouterRechercheComplete()
+
+            Console.WriteLine("✅ Layout optimisé initialisé")
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur initialisation layout: {ex.Message}")
+        End Try
+    End Sub
+    ' NOUVEAU CODE À AJOUTER :
+    Private Function GetTemplatePath() As String
+        Try
+            Return PathManager.GetTemplatePath("template_entreprise.pdf")
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur récupération chemin template: {ex.Message}")
+            ' Fallback vers l'ancien chemin si PathManager échoue
+            Return "C:\Users\HP\source\repos\Nouveau dossier\VERNETTE\VERNETTE\bin\Debug\Templates\template_entreprise.pdf"
+        End Try
+    End Function
+    ' Cette méthode peut être ajoutée pour vérifier les dossiers au chargement
+    Private Sub VerifierDossiersNecessaires()
+        Try
+            ' Vérifier le dossier d'export
+            Dim dossierExport As String = PathManager.GetExportPath()
+            If Not Directory.Exists(dossierExport) Then
+                Try
+                    Directory.CreateDirectory(dossierExport)
+                    Console.WriteLine($"✅ Dossier d'export créé: {dossierExport}")
+                Catch ex As Exception
+                    Console.WriteLine($"❌ Impossible de créer le dossier d'export: {ex.Message}")
+                End Try
+            End If
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur vérification dossiers: {ex.Message}")
+        End Try
+    End Sub
+
+    Private Sub btnCommande_Click(sender As Object, e As EventArgs)
+        Using frm As New Form4()
+            frm.ShowDialog()
+        End Using
+    End Sub
+
+    ' ===============================================================================
+    ' NOUVELLE MÉTHODE : CRÉER SECTION AVEC SÉLECTION MANUELLE DES LIGNES
+    ' ===============================================================================
+    Private Sub btnCreerSection_Click(sender As Object, e As EventArgs) Handles btnCreerSection.Click
+        Try
+            Dim nomSection As String = txtNomSection.Text.Trim()
+            If String.IsNullOrWhiteSpace(nomSection) Then
+                MessageBox.Show("⚠️ NOM DE SECTION REQUIS", "Nom Manquant", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                txtNomSection.Focus()
+                Return
+            End If
+
+            ' 🔥 NOUVELLE LOGIQUE : Identifier les lignes disponibles (sans section ET pas de type SECTION/TITRE)
+            Dim lignesDisponibles As New List(Of LigneInfo)
+
+            For i As Integer = 0 To TableLignesDevis.Rows.Count - 1
+                Dim row As DataRow = TableLignesDevis.Rows(i)
+                Dim typeLigne As String = If(IsDBNull(row("TypeLigne")), "LIGNE", row("TypeLigne").ToString())
+
+                ' Inclure seulement les lignes normales sans section
+                If typeLigne = "LIGNE" AndAlso String.IsNullOrEmpty(row("SectionNom").ToString()) Then
+                    lignesDisponibles.Add(New LigneInfo With {
+                    .Index = i,
+                    .Designation = row("Designation").ToString(),
+                    .Montant = CDec(row("MontantLigne"))
+                })
+                End If
+            Next
+
+            If lignesDisponibles.Count = 0 Then
+                MessageBox.Show("⚠️ AUCUNE LIGNE DISPONIBLE" & vbCrLf & vbCrLf &
+                          "Toutes les lignes sont déjà dans des sections ou sont des titres/sections.",
+                          "Impossible", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+
+            ' 🔥 OUVRIR FORMULAIRE DE SÉLECTION
+            Dim lignesSelectionnees As List(Of Integer) = OuvrirFormulaireSelectionLignes(lignesDisponibles, nomSection)
+
+            If lignesSelectionnees Is Nothing OrElse lignesSelectionnees.Count = 0 Then
+                Return ' Annulation
+            End If
+
+            ' Créer la section avec les lignes sélectionnées
+            CreerSectionAvecLignesSelectionnees(nomSection, lignesSelectionnees)
+
+        Catch ex As Exception
+            MessageBox.Show($"❌ Erreur : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+    ' ===============================================================================
+    ' CLASSE POUR STOCKER LES INFOS DE LIGNE
+    ' ===============================================================================
+    Public Class LigneInfo
+        Public Property Index As Integer
+        Public Property Designation As String
+        Public Property Montant As Decimal
+        Public Property Selectionne As Boolean = False
+    End Class
+    ' ===============================================================================
+    ' CORRECTION : FORMULAIRE DE SÉLECTION AMÉLIORÉ
+    ' ===============================================================================
+    Private Function OuvrirFormulaireSelectionLignes(lignes As List(Of LigneInfo), nomSection As String) As List(Of Integer)
+        Try
+            Using frmSelection As New Form()
+                frmSelection.Text = $"Sélectionner les lignes pour '{nomSection}'"
+                frmSelection.Size = New Size(750, 550)
+                frmSelection.StartPosition = FormStartPosition.CenterParent
+                frmSelection.FormBorderStyle = FormBorderStyle.FixedDialog
+                frmSelection.MaximizeBox = False
+
+                ' Instructions
+                Dim lblInstructions As New Label()
+                lblInstructions.Text = "📋 Cochez les lignes à inclure dans cette section :" & vbCrLf &
+                                  "✅ Les lignes cochées seront dans la section" & vbCrLf &
+                                  "❌ Les lignes non cochées resteront libres (hors section)" & vbCrLf &
+                                  "💡 Conseil : Les lignes ajoutées juste avant ne sont PAS cochées par défaut"
+                lblInstructions.Location = New Point(20, 10)
+                lblInstructions.Size = New Size(700, 75)
+                lblInstructions.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Regular)
+                lblInstructions.ForeColor = Color.FromArgb(52, 73, 94)
+
+                ' CheckedListBox
+                Dim clbLignes As New CheckedListBox()
+                clbLignes.Location = New Point(20, 95)
+                clbLignes.Size = New Size(700, 300)
+                clbLignes.CheckOnClick = True
+                clbLignes.Font = New System.Drawing.Font("Segoe UI", 9)
+
+                ' 🔥 REMPLIR AVEC LOGIQUE DE COCHAGE INTELLIGENT
+                ' ✅ CORRECTION : Ne rien cocher automatiquement
+                Dim totalDisponible As Decimal = 0
+
+                For Each ligne In lignes
+                    clbLignes.Items.Add($"{ligne.Designation} ({ligne.Montant:N0} FCFA)")
+                    totalDisponible += ligne.Montant
+
+                    ' ✅ NE RIEN COCHER PAR DÉFAUT
+                    ' L'utilisateur coche MANUELLEMENT les lignes qu'il veut dans cette section
+                    clbLignes.SetItemChecked(clbLignes.Items.Count - 1, False)
+                Next
+
+                ' Label total sélectionné
+                ' Label total sélectionné - CORRECTION : Commencer à 0
+                Dim lblTotalSelectionne As New Label()
+                lblTotalSelectionne.Location = New Point(20, 405)
+                lblTotalSelectionne.Size = New Size(700, 25)
+                lblTotalSelectionne.Font = New System.Drawing.Font("Segoe UI", 10, FontStyle.Bold)
+                lblTotalSelectionne.ForeColor = Color.FromArgb(46, 204, 113)
+                ' ✅ CORRECTION : Afficher 0 au départ
+                lblTotalSelectionne.Text = $"💰 Total sélectionné : 0 FCFA sur {totalDisponible:N0} FCFA disponibles"
+                ' Mise à jour dynamique
+                AddHandler clbLignes.ItemCheck, Sub(s, e)
+                                                    Dim totalSelectionne As Decimal = 0
+                                                    For i As Integer = 0 To clbLignes.Items.Count - 1
+                                                        Dim estCoche As Boolean = If(i = e.Index, e.NewValue = CheckState.Checked, clbLignes.GetItemChecked(i))
+                                                        If estCoche Then
+                                                            totalSelectionne += lignes(i).Montant
+                                                        End If
+                                                    Next
+                                                    lblTotalSelectionne.Text = $"💰 Total sélectionné : {totalSelectionne:N0} FCFA sur {totalDisponible:N0} FCFA disponibles"
+                                                End Sub
+
+                ' Boutons
+                Dim btnToutCocher As New Button()
+                btnToutCocher.Text = "✅ Tout cocher"
+                btnToutCocher.Location = New Point(20, 440)
+                btnToutCocher.Size = New Size(110, 30)
+                btnToutCocher.BackColor = Color.FromArgb(52, 152, 219)
+                btnToutCocher.ForeColor = Color.White
+                btnToutCocher.FlatStyle = FlatStyle.Flat
+                AddHandler btnToutCocher.Click, Sub()
+                                                    For i As Integer = 0 To clbLignes.Items.Count - 1
+                                                        clbLignes.SetItemChecked(i, True)
+                                                    Next
+                                                End Sub
+
+                Dim btnToutDecocher As New Button()
+                btnToutDecocher.Text = "❌ Tout décocher"
+                btnToutDecocher.Location = New Point(140, 440)
+                btnToutDecocher.Size = New Size(120, 30)
+                btnToutDecocher.BackColor = Color.FromArgb(231, 76, 60)
+                btnToutDecocher.ForeColor = Color.White
+                btnToutDecocher.FlatStyle = FlatStyle.Flat
+                AddHandler btnToutDecocher.Click, Sub()
+                                                      For i As Integer = 0 To clbLignes.Items.Count - 1
+                                                          clbLignes.SetItemChecked(i, False)
+                                                      Next
+                                                  End Sub
+
+                ' 🔥 NOUVEAU BOUTON : Marquer comme libres définitives
+                Dim btnMarquerLibres As New Button()
+                btnMarquerLibres.Text = "🔓 Laisser libres"
+                btnMarquerLibres.Location = New Point(270, 440)
+                btnMarquerLibres.Size = New Size(130, 30)
+                btnMarquerLibres.BackColor = Color.FromArgb(243, 156, 18)
+                btnMarquerLibres.ForeColor = Color.White
+                btnMarquerLibres.FlatStyle = FlatStyle.Flat
+                btnMarquerLibres.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+
+                AddHandler btnMarquerLibres.Click, Sub()
+                                                       ' Marquer les lignes non cochées comme "libres définitives"
+                                                       Dim compteur As Integer = 0
+                                                       For i As Integer = 0 To clbLignes.Items.Count - 1
+                                                           If Not clbLignes.GetItemChecked(i) Then
+                                                               Dim ligneIndex As Integer = lignes(i).Index
+                                                               If ligneIndex < TableLignesDevis.Rows.Count Then
+                                                                   TableLignesDevis.Rows(ligneIndex)("EstLibreDefinitif") = True
+                                                                   compteur += 1
+                                                               End If
+                                                           End If
+                                                       Next
+
+                                                       MessageBox.Show($"✅ {compteur} ligne(s) marquée(s) comme LIBRES" & vbCrLf & vbCrLf &
+                              "Ces lignes ne seront PLUS proposées dans les futures sections.",
+                              "Lignes Libres", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+                                                       frmSelection.DialogResult = DialogResult.Cancel
+                                                       frmSelection.Close()
+                                                   End Sub
+
+                Dim btnValider As New Button()
+                btnValider.Text = "💾 Créer Section"
+                btnValider.Location = New Point(520, 440)
+                btnValider.Size = New Size(130, 30)
+                btnValider.BackColor = Color.FromArgb(46, 204, 113)
+                btnValider.ForeColor = Color.White
+                btnValider.FlatStyle = FlatStyle.Flat
+                btnValider.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+
+                Dim btnAnnuler As New Button()
+                btnAnnuler.Text = "Annuler"
+                btnAnnuler.Location = New Point(660, 440)
+                btnAnnuler.Size = New Size(70, 30)
+                btnAnnuler.BackColor = Color.Gray
+                btnAnnuler.ForeColor = Color.White
+                btnAnnuler.FlatStyle = FlatStyle.Flat
+
+                Dim lignesChoisies As List(Of Integer) = Nothing
+
+                AddHandler btnValider.Click, Sub(s, e)
+                                                 lignesChoisies = New List(Of Integer)
+                                                 For i As Integer = 0 To clbLignes.Items.Count - 1
+                                                     If clbLignes.GetItemChecked(i) Then
+                                                         lignesChoisies.Add(lignes(i).Index)
+                                                     End If
+                                                 Next
+
+                                                 If lignesChoisies.Count = 0 Then
+                                                     MessageBox.Show("⚠️ Veuillez sélectionner au moins une ligne.",
+                                  "Sélection vide", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                                                     Return
+                                                 End If
+
+                                                 frmSelection.DialogResult = DialogResult.OK
+                                                 frmSelection.Close()
+                                             End Sub
+
+                AddHandler btnAnnuler.Click, Sub(s, e)
+                                                 lignesChoisies = Nothing
+                                                 frmSelection.DialogResult = DialogResult.Cancel
+                                                 frmSelection.Close()
+                                             End Sub
+
+                ' Ajouter contrôles
+                frmSelection.Controls.AddRange({
+                lblInstructions, clbLignes, lblTotalSelectionne,
+                btnToutCocher, btnToutDecocher, btnMarquerLibres, btnValider, btnAnnuler
+            })
+
+                If frmSelection.ShowDialog() = DialogResult.OK Then
+                    Return lignesChoisies
+                Else
+                    Return Nothing
+                End If
+
+            End Using
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur formulaire : {ex.Message}")
+            Return Nothing
+        End Try
+    End Function
+
+
+    ' ===============================================================================
+    ' CRÉER LA SECTION AVEC LES LIGNES SÉLECTIONNÉES
+    ' ===============================================================================
+    Private Sub CreerSectionAvecLignesSelectionnees(nomSection As String, lignesIndices As List(Of Integer))
+        Try
+            Console.WriteLine($"🔄 === CRÉATION SECTION '{nomSection}' ===")
+            Console.WriteLine($"   Lignes sélectionnées: {lignesIndices.Count}")
+
+            Dim sousTotal As Decimal = 0
+
+            ' 1️⃣ Assigner SEULEMENT les lignes sélectionnées à la section
+            For Each index In lignesIndices
+                If index < TableLignesDevis.Rows.Count Then
+                    Dim row As DataRow = TableLignesDevis.Rows(index)
+
+                    ' 🔥 VÉRIFIER que c'est bien une LIGNE normale
+                    If row("TypeLigne").ToString() = "LIGNE" Then
+                        row("SectionNom") = nomSection
+                        sousTotal += CDec(row("MontantLigne"))
+                        Console.WriteLine($"  ✅ Ligne assignée: {row("Designation")} = {CDec(row("MontantLigne")):N0}")
+                    End If
+                End If
+            Next
+
+            ' 2️⃣ Créer la ligne de sous-total
+            Dim sectionRow As DataRow = TableLignesDevis.NewRow()
+            sectionRow("Designation") = $"SOUS-TOTAL - {nomSection.ToUpper()}"
+            sectionRow("Unite") = ""
+            sectionRow("Quantite") = 0
+            sectionRow("PrixUnitaire") = 0
+            sectionRow("MontantLigne") = sousTotal
+            sectionRow("TacheID") = 0
+            sectionRow("LigneDevisID") = 0
+            sectionRow("SectionNom") = nomSection
+            sectionRow("TypeLigne") = "SECTION"
+            sectionRow("OrdreAffichage") = TableLignesDevis.Rows.Count + 1
+            sectionRow("EstLibreDefinitif") = False ' 🔥 NOUVEAU
+
+            TableLignesDevis.Rows.Add(sectionRow)
+
+            ' 3️⃣ Réorganiser CORRECTEMENT (lignes section + sous-total + lignes libres)
+            ReorganiserLignesParSections()
+
+            ' 4️⃣ Compteurs et rafraîchissement
+            nombreSections += 1
+            txtNomSection.Clear()
+
+            RefreshDataGridViewLignes()
+            GererEtatBoutonsSections()
+            CalculerTotauxDevis()
+            ' 🔥 AJOUTER À LA FIN :
+            CalculerTotalFiltre()
+            ' 5️⃣ Compter les lignes restées VRAIMENT libres
+            Dim lignesLibres As Integer = 0
+            For Each row As DataRow In TableLignesDevis.Rows
+                If row("TypeLigne").ToString() = "LIGNE" AndAlso String.IsNullOrEmpty(row("SectionNom").ToString()) Then
+                    lignesLibres += 1
+                    Console.WriteLine($"  🆓 Ligne libre: {row("Designation")}")
+                End If
+            Next
+
+            MessageBox.Show($"✅ SECTION CRÉÉE" & vbCrLf & vbCrLf &
+           $"📋 Section : {nomSection}" & vbCrLf &
+           $"📊 Lignes incluses : {lignesIndices.Count}" & vbCrLf &
+           $"📊 Sous-total : {sousTotal:N0} FCFA" & vbCrLf & vbCrLf &
+           $"🆓 Lignes restées LIBRES : {lignesLibres}" & vbCrLf &
+           If(lignesLibres > 0, "Ces lignes apparaissent APRÈS la section créée.", "Toutes les lignes sont maintenant sectionnées."),
+           "Section Créée", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+            Console.WriteLine($"✅ Section '{nomSection}' créée - {lignesLibres} lignes libres APRÈS la section")
+            Console.WriteLine("🔄 === FIN CRÉATION SECTION ===")
+
+        Catch ex As Exception
+            MessageBox.Show($"❌ Erreur : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+
+    Private Sub CreerSectionAvecLignes(nomSection As String, lignesIndices As List(Of Integer))
+        Try
+            Console.WriteLine($"🔄 Création section '{nomSection}' avec {lignesIndices.Count} lignes")
+
+            Dim sousTotal As Decimal = 0
+
+            ' Assigner toutes les lignes à la section
+            For Each index In lignesIndices
+                If index < TableLignesDevis.Rows.Count Then
+                    Dim row As DataRow = TableLignesDevis.Rows(index)
+                    row("SectionNom") = nomSection
+                    sousTotal += CDec(row("MontantLigne"))
+                    Console.WriteLine($"  Ligne assignée : {row("Designation")} = {CDec(row("MontantLigne")):N0}")
+                End If
+            Next
+
+            ' Créer la ligne de sous-total
+            Dim sectionRow As DataRow = TableLignesDevis.NewRow()
+            sectionRow("Designation") = $"SOUS-TOTAL - {nomSection.ToUpper()}"
+            sectionRow("Unite") = ""
+            sectionRow("Quantite") = 0
+            sectionRow("PrixUnitaire") = 0
+            sectionRow("MontantLigne") = sousTotal
+            sectionRow("TacheID") = 0
+            sectionRow("LigneDevisID") = 0
+            sectionRow("SectionNom") = nomSection
+            sectionRow("TypeLigne") = "SECTION"
+            sectionRow("OrdreAffichage") = TableLignesDevis.Rows.Count + 1
+
+            TableLignesDevis.Rows.Add(sectionRow)
+
+            ' Mise à jour des compteurs
+            nombreSections += 1
+            lignesEnCours.Clear() ' Vider car toutes les lignes sont maintenant sectionnées
+            txtNomSection.Clear()
+
+            ReorganiserLignesParSections()
+            RefreshDataGridViewLignes()
+            GererEtatBoutonsSections()
+            CalculerTotauxDevis()
+
+            MessageBox.Show($"✅ SECTION CRÉÉE" & vbCrLf & vbCrLf &
+                   $"📋 Section : {nomSection}" & vbCrLf &
+                   $"📊 Lignes incluses : {lignesIndices.Count}" & vbCrLf &
+                   $"📊 Sous-total : {sousTotal:N0} FCFA",
+                   "Section Créée", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+            Console.WriteLine($"✅ Section '{nomSection}' créée avec sous-total {sousTotal:N0}")
+
+        Catch ex As Exception
+            MessageBox.Show($"❌ Erreur création section : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+
+    Private Sub CreerNouvelleSection(nomSection As String)
+        Try
+            Console.WriteLine($"🔄 Création section '{nomSection}' avec {lignesEnCours.Count} lignes")
+
+            If lignesEnCours.Count = 0 Then Return
+
+            ' 🔥 CALCULER LE SOUS-TOTAL
+            Dim sousTotal As Decimal = 0
+            For Each ligneIndex In lignesEnCours
+                If ligneIndex < TableLignesDevis.Rows.Count Then
+                    Dim row As DataRow = TableLignesDevis.Rows(ligneIndex)
+                    sousTotal += CDec(row("MontantLigne"))
+                    row("SectionNom") = nomSection ' Assigner à la section
+                End If
+            Next
+
+            ' 🔥 CRÉER LA LIGNE DE SOUS-TOTAL
+            Dim sectionRow As DataRow = TableLignesDevis.NewRow()
+            sectionRow("Designation") = $"SOUS-TOTAL - {nomSection.ToUpper()}"
+            sectionRow("Unite") = ""
+            sectionRow("Quantite") = 0
+            sectionRow("PrixUnitaire") = 0
+            sectionRow("MontantLigne") = sousTotal
+            sectionRow("TacheID") = 0
+            sectionRow("LigneDevisID") = 0
+            sectionRow("SectionNom") = nomSection
+            sectionRow("TypeLigne") = "SECTION"
+            sectionRow("OrdreAffichage") = TableLignesDevis.Rows.Count + 1
+
+            ' 🔥 POINT CLÉ : AJOUTER IMMÉDIATEMENT APRÈS LA DERNIÈRE LIGNE DE LA SECTION
+            ' Pas à la fin du tableau, mais juste après les lignes concernées
+            TableLignesDevis.Rows.Add(sectionRow)
+
+            ' Mise à jour des compteurs
+            nombreSections += 1
+            sectionActuelle = nombreSections
+
+            ' IMPORTANT : VIDER lignesEnCours pour la prochaine section
+            lignesEnCours.Clear()
+            txtNomSection.Clear()
+
+            ' Rafraîchir l'affichage
+            RefreshDataGridViewLignes()
+            GererEtatBoutonsSections()
+            CalculerTotauxDevis()
+
+            MessageBox.Show($"✅ SECTION CRÉÉE" & vbCrLf & vbCrLf &
+                       $"📋 Section : {nomSection}" & vbCrLf &
+                       $"📊 Sous-total : {sousTotal:N0} FCFA" & vbCrLf & vbCrLf &
+                       "Vous pouvez maintenant ajouter des tâches pour une nouvelle section.",
+                       "Section Créée", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+            Console.WriteLine($"✅ Section '{nomSection}' créée IMMÉDIATEMENT après ses tâches")
+
+        Catch ex As Exception
+            MessageBox.Show($"❌ Erreur création section : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+
+    Private Sub RefreshDataGridViewLignesAvecSections()
+        Try
+            dgvLignesDevis.Rows.Clear()
+
+            For Each row As DataRow In TableLignesDevis.Rows
+                Dim typeLigne As String = If(IsDBNull(row("TypeLigne")), "LIGNE", row("TypeLigne").ToString())
+
+                If typeLigne = "TITRE" Then
+                    ' 🔷 TITRE
+                    Dim dgvRow As Integer = dgvLignesDevis.Rows.Add(
+                    "🔷 " & row("Designation").ToString(),
+                    "", "", "", "", row("TacheID")
+                )
+                    dgvLignesDevis.Rows(dgvRow).DefaultCellStyle.BackColor = Color.FromArgb(173, 216, 230)
+                    dgvLignesDevis.Rows(dgvRow).DefaultCellStyle.Font = New System.Drawing.Font("Segoe UI", 10, FontStyle.Bold)
+                    dgvLignesDevis.Rows(dgvRow).DefaultCellStyle.ForeColor = Color.FromArgb(25, 25, 112)
+
+                ElseIf typeLigne = "SECTION" Then
+                    ' 📊 SECTION
+                    Dim dgvRow As Integer = dgvLignesDevis.Rows.Add(
+                    row("Designation").ToString(),
+                    "", "", "", CDec(row("MontantLigne")).ToString("N0"), row("TacheID")
+                )
+                    dgvLignesDevis.Rows(dgvRow).DefaultCellStyle.BackColor = Color.LightBlue
+                    dgvLignesDevis.Rows(dgvRow).DefaultCellStyle.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+                    dgvLignesDevis.Rows(dgvRow).DefaultCellStyle.ForeColor = Color.DarkBlue
+
+                Else
+                    ' 📝 LIGNE NORMALE
+                    Dim dgvRow As Integer = dgvLignesDevis.Rows.Add(
+                    row("Designation").ToString(),
+                    row("Unite").ToString(),
+                    CDec(row("Quantite")).ToString("N2"),
+                    CDec(row("PrixUnitaire")).ToString("N0"),
+                    CDec(row("MontantLigne")).ToString("N0"),
+                    row("TacheID")
+                )
+                End If
+            Next
+
+            Console.WriteLine($"✅ DGV rafraîchi - {TableLignesDevis.Rows.Count} lignes")
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur refresh : {ex.Message}")
+        End Try
+    End Sub
+    Private Function CalculerTaillePolice(nombreLignes As Integer) As Single
+        Select Case nombreLignes
+            Case 1 To 15 : Return 11.0F  ' Au lieu de 10.0F
+            Case 16 To 25 : Return 10.0F ' Au lieu de 9.0F
+            Case 26 To 35 : Return 9.0F  ' Au lieu de 8.0F
+            Case Else : Return 8.5F      ' Au lieu de 7.5F
+        End Select
+    End Function
+
+    Private Sub lblNumeroDevis_Click(sender As Object, e As EventArgs) Handles lblNumeroDevis.Click
+
+    End Sub
+    Private Sub GererControlesSection()
+        Try
+            ' Activer si on est en mode édition ET qu'il y a des lignes
+            Dim actif As Boolean = (btnEnregistrerDevis.Enabled AndAlso TableLignesDevis.Rows.Count > 0)
+
+            ' TextBox nom de section
+            txtNomSection.Enabled = actif
+            txtNomSection.BackColor = If(actif, Color.White, Color.LightGray)
+
+            ' Bouton créer section - actif seulement s'il y a des lignes en attente
+            Dim peutCreer As Boolean = actif AndAlso lignesEnCours.Count > 0
+            btnCreerSection.Enabled = peutCreer
+            btnCreerSection.BackColor = If(peutCreer, Color.FromArgb(52, 152, 219), Color.LightGray)
+            btnCreerSection.ForeColor = If(peutCreer, Color.White, Color.DarkGray)
+
+            Console.WriteLine($"GererControlesSection: actif={actif}, lignesEnCours={lignesEnCours.Count}")
+
+        Catch ex As Exception
+            Console.WriteLine($"Erreur GererControlesSection: {ex.Message}")
+        End Try
+    End Sub
+
+    ' 4. CORRIGER AjouterCelluleSousTotal pour être compatible avec le tableau à 5 colonnes
+    Private Sub AjouterCelluleSousTotal(table As PdfPTable, texteSousTotal As String, montant As Decimal)
+        Try
+            Dim fontSizeTableau As Single = 9  ' 🔥 Police réduite fixe
+            Dim font As Font = FontFactory.GetFont(FontFactory.HELVETICA_BOLD, fontSizeTableau, BaseColor.BLACK)
+
+            ' CELLULE 1 : Texte sous-total (COLSPAN = 4 pour occuper les 4 premières colonnes)
+            Dim cellTexte As New PdfPCell(New Phrase(texteSousTotal, font))
+            cellTexte.Colspan = 4 ' Fusion des colonnes Désignation + Unité + Quantité + Prix unitaire
+            cellTexte.HorizontalAlignment = Element.ALIGN_LEFT
+            cellTexte.VerticalAlignment = Element.ALIGN_MIDDLE
+            cellTexte.BackgroundColor = New BaseColor(230, 230, 230) ' Gris clair
+            cellTexte.Border = Rectangle.BOX
+            cellTexte.BorderWidth = 0.5F
+            cellTexte.BorderColor = BaseColor.BLACK
+            cellTexte.Padding = 2  ' 🔥 RÉDUIT : padding fixe à 2
+            cellTexte.MinimumHeight = 0  ' 🔥 SUPPRIMÉ : laisse la hauteur s'adapter
+            table.AddCell(cellTexte)
+
+            ' CELLULE 2 : Montant sous-total (colonne Montant)
+            Dim cellMontant As New PdfPCell(New Phrase(montant.ToString("N0", New CultureInfo("fr-FR")), font))
+            cellMontant.HorizontalAlignment = Element.ALIGN_RIGHT
+            cellMontant.VerticalAlignment = Element.ALIGN_MIDDLE
+            cellMontant.BackgroundColor = New BaseColor(230, 230, 230) ' Même gris que le texte
+            cellMontant.Border = Rectangle.BOX
+            cellMontant.BorderWidth = 0.5F
+            cellMontant.BorderColor = BaseColor.BLACK
+            cellMontant.Padding = 2  ' 🔥 RÉDUIT : padding fixe à 2
+            cellMontant.MinimumHeight = 0  ' 🔥 SUPPRIMÉ : laisse la hauteur s'adapter
+            table.AddCell(cellMontant)
+
+            Console.WriteLine($"Sous-total PDF ajouté : {texteSousTotal} = {montant:N0} FCFA")
+        Catch ex As Exception
+            Console.WriteLine($"Erreur ajout sous-total PDF : {ex.Message}")
+        End Try
+    End Sub
+
+    Private Sub txtNomSection_TextChanged(sender As Object, e As EventArgs) Handles txtNomSection.TextChanged
+
+    End Sub
+    ' ⭐ MÉTHODE PUBLIQUE pour notification externe
+    Public Sub NotifierCreationBonCommande(devisID As Integer)
+        Try
+            Console.WriteLine($"🔔 Notification création bon de commande pour devis {devisID}")
+
+            ' Recharger les données
+            ChargerDevis()
+
+            ' Repositionner sur le devis concerné
+            RepositionnerSurDevis(devisID)
+
+            ' Mettre à jour les boutons selon le nouveau statut
+            If dgvListeDevis.CurrentRow IsNot Nothing Then
+                GererAutresBoutons("Commandé")
+                GererBoutonCreerFacture()
+            End If
+
+            Console.WriteLine("✅ Form7 mis à jour après création bon de commande")
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur notification bon de commande: {ex.Message}")
+        End Try
+    End Sub
+    Private Sub VerifierEtSynchroniserStatutsCommandes()
+        Try
+            Console.WriteLine("🔍 Vérification synchronisation statuts commandés...")
+
+            ' Mettre à jour automatiquement les devis qui ont un bon de commande mais pas le bon statut
+            Dim query As String = "
+                UPDATE Devis 
+                SET StatutDevis = 'Commandé' 
+                WHERE DevisID IN (
+                    SELECT DISTINCT BC.DevisID 
+                    FROM BonsDeCommande BC
+                    INNER JOIN Devis D ON BC.DevisID = D.DevisID
+                    WHERE D.StatutDevis != 'Commandé' 
+                    AND D.StatutDevis != 'Facturé'
+                    AND BC.DevisID IS NOT NULL
+                )"
+
+            Dim nbMisAJour As Integer = DbHelper.ExecuteNonQuery(query)
+
+            If nbMisAJour > 0 Then
+                Console.WriteLine($"✅ {nbMisAJour} statuts synchronisés vers 'Commandé'")
+                ChargerDevis() ' Recharger si des corrections ont été faites
+            End If
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur synchronisation statuts: {ex.Message}")
+        End Try
+    End Sub
+    ' 1. BOUTON MODIFIER SECTION - Event Handler
+    Private Sub btnModifierSection_Click(sender As Object, e As EventArgs) Handles btnModifierSection.Click
+        Try
+            If dgvLignesDevis.CurrentRow Is Nothing Then
+                MessageBox.Show("Veuillez sélectionner une ligne de section à modifier.",
+                                  "Sélection requise", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+
+            Dim rowIndex As Integer = dgvLignesDevis.CurrentRow.Index
+            If rowIndex >= TableLignesDevis.Rows.Count Then
+                MessageBox.Show("Index de ligne invalide.", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return
+            End If
+
+            Dim row As DataRow = TableLignesDevis.Rows(rowIndex)
+
+            ' Vérifier que c'est bien une section
+            If row("TypeLigne").ToString() <> "SECTION" Then
+                MessageBox.Show("La ligne sélectionnée n'est pas une section." & vbCrLf & vbCrLf &
+                                  "Veuillez sélectionner une ligne 'SOUS-TOTAL' pour modifier une section.",
+                                  "Sélection incorrecte", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+
+            Dim ancienNom As String = row("SectionNom").ToString()
+            Dim nouveauNom As String = InputBox($"Modifier le nom de la section :" & vbCrLf & vbCrLf &
+                                                   $"Nom actuel : {ancienNom}",
+                                                   "Modification Section", ancienNom)
+
+            If String.IsNullOrWhiteSpace(nouveauNom) Then
+                Return ' Annulation
+            End If
+
+            If nouveauNom.Trim() = ancienNom Then
+                MessageBox.Show("Le nom n'a pas changé.", "Information", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+
+            nouveauNom = nouveauNom.Trim()
+
+            ' Mettre à jour toutes les lignes de cette section
+            Dim nombreLignesModifiees As Integer = 0
+            For Each ligneRow As DataRow In TableLignesDevis.Rows
+                If ligneRow("SectionNom").ToString() = ancienNom Then
+                    ligneRow("SectionNom") = nouveauNom
+                    If ligneRow("TypeLigne").ToString() = "SECTION" Then
+                        ligneRow("Designation") = $"SOUS-TOTAL - {nouveauNom.ToUpper()}"
+                    End If
+                    nombreLignesModifiees += 1
+                End If
+            Next
+
+            RefreshDataGridViewLignes()
+
+            MessageBox.Show($"Section renommée avec succès !" & vbCrLf & vbCrLf &
+                               $"Ancien nom : {ancienNom}" & vbCrLf &
+                               $"Nouveau nom : {nouveauNom}" & vbCrLf &
+                               $"Lignes modifiées : {nombreLignesModifiees}",
+                               "Modification réussie", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+            Console.WriteLine($"Section renommée : '{ancienNom}' -> '{nouveauNom}' ({nombreLignesModifiees} lignes)")
+
+        Catch ex As Exception
+            MessageBox.Show($"Erreur lors de la modification : {ex.Message}",
+                               "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Console.WriteLine($"Erreur btnModifierSection_Click : {ex.Message}")
+        End Try
+    End Sub
+
+    ' 2. BOUTON SUPPRIMER SECTION - Event Handler
+    Private Sub btnSupprimerSection_Click(sender As Object, e As EventArgs) Handles btnSupprimerSection.Click
+        Try
+            If dgvLignesDevis.CurrentRow Is Nothing Then
+                MessageBox.Show("Veuillez sélectionner une ligne de section à supprimer.",
+                                  "Sélection requise", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+
+            Dim rowIndex As Integer = dgvLignesDevis.CurrentRow.Index
+            If rowIndex >= TableLignesDevis.Rows.Count Then
+                MessageBox.Show("Index de ligne invalide.", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return
+            End If
+
+            Dim row As DataRow = TableLignesDevis.Rows(rowIndex)
+
+            If row("TypeLigne").ToString() <> "SECTION" Then
+                MessageBox.Show("La ligne sélectionnée n'est pas une section." & vbCrLf & vbCrLf &
+                                  "Veuillez sélectionner une ligne 'SOUS-TOTAL' pour supprimer une section.",
+                                  "Sélection incorrecte", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+
+            Dim nomSection As String = row("SectionNom").ToString()
+            Dim montantSection As Decimal = CDec(row("MontantLigne"))
+
+            ' Compter les lignes de cette section
+            Dim nombreTaches As Integer = 0
+            For Each ligneRow As DataRow In TableLignesDevis.Rows
+                If ligneRow("SectionNom").ToString() = nomSection AndAlso ligneRow("TypeLigne").ToString() <> "SECTION" Then
+                    nombreTaches += 1
+                End If
+            Next
+
+            Dim reponse As DialogResult = MessageBox.Show(
+                    $"Êtes-vous sûr de vouloir supprimer la section '{nomSection}' ?" & vbCrLf & vbCrLf &
+                    $"Section contient : {nombreTaches} tâche(s)" & vbCrLf &
+                    $"Montant section : {montantSection:N0} FCFA" & vbCrLf & vbCrLf &
+                    "Cette action :" & vbCrLf &
+                    "• Supprimera la ligne de sous-total" & vbCrLf &
+                    "• Remettra les tâches sans section" & vbCrLf &
+                    "• Ne supprimera PAS les tâches elles-mêmes" & vbCrLf &
+                    "• Ne peut pas être annulée" & vbCrLf & vbCrLf &
+                    "Continuer ?",
+                    "Confirmer suppression", MessageBoxButtons.YesNo, MessageBoxIcon.Question)
+
+            If reponse = DialogResult.Yes Then
+                ' Supprimer la ligne de section (sous-total)
+                TableLignesDevis.Rows.Remove(row)
+
+                ' Remettre les autres lignes de cette section sans section
+                Dim nombreLignesLiberees As Integer = 0
+                For Each ligneRow As DataRow In TableLignesDevis.Rows
+                    If ligneRow("SectionNom").ToString() = nomSection AndAlso ligneRow("TypeLigne").ToString() <> "SECTION" Then
+                        ligneRow("SectionNom") = ""
+                        nombreLignesLiberees += 1
+                    End If
+                Next
+
+                RefreshDataGridViewLignes()
+                CalculerTotauxDevis()
+
+                ' Décrémenter le compteur de sections
+                If nombreSections > 0 Then
+                    nombreSections -= 1
+                End If
+
+                MessageBox.Show($"Section supprimée avec succès !" & vbCrLf & vbCrLf &
+                                   $"Section : {nomSection}" & vbCrLf &
+                                   $"Tâches libérées : {nombreLignesLiberees}" & vbCrLf &
+                                   $"Montant libéré : {montantSection:N0} FCFA",
+                                   "Suppression réussie", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+                Console.WriteLine($"Section '{nomSection}' supprimée ({nombreLignesLiberees} tâches libérées)")
+            End If
+            GererEtatBoutonsSections()
+        Catch ex As Exception
+            MessageBox.Show($"Erreur lors de la suppression : {ex.Message}",
+                               "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Console.WriteLine($"Erreur btnSupprimerSection_Click : {ex.Message}")
+        End Try
+    End Sub
+
+    ' 3. MÉTHODE POUR GÉRER L'ÉTAT DES BOUTONS SECTIONS
+    Private Sub GererEtatBoutonsSections()
+        Try
+            Console.WriteLine("🔧 === DIAGNOSTIC BOUTONS SECTIONS ===")
+
+            Dim activerBoutons As Boolean = False
+
+            ' ✅ Vérifier si on est en mode édition
+            If btnEnregistrerDevis IsNot Nothing AndAlso btnEnregistrerDevis.Enabled Then
+                Dim nombreLignes As Integer = TableLignesDevis.Rows.Count
+                activerBoutons = (nombreLignes > 0)
+                Console.WriteLine($"   Mode édition: Oui, Nombre lignes: {nombreLignes}")
+            Else
+                Console.WriteLine($"   Mode édition: Non")
+            End If
+
+            ' 📊 Compter les lignes sans section (SANS TITRE ni SECTION)
+            Dim lignesSansSection As Integer = 0
+            For Each row As DataRow In TableLignesDevis.Rows
+                Dim typeLigne As String = If(IsDBNull(row("TypeLigne")), "LIGNE", row("TypeLigne").ToString())
+                Dim sectionNom As String = If(IsDBNull(row("SectionNom")), "", row("SectionNom").ToString())
+
+                ' Compter SEULEMENT les lignes normales sans section
+                If typeLigne = "LIGNE" AndAlso String.IsNullOrEmpty(sectionNom) Then
+                    lignesSansSection += 1
+                    Console.WriteLine($"   Ligne libre trouvée: {row("Designation")}")
+                End If
+            Next
+
+            Console.WriteLine($"   Total lignes sans section: {lignesSansSection}")
+
+            ' 🔥 BOUTON CRÉER SECTION
+            If btnCreerSection IsNot Nothing Then
+                Dim peutCreer As Boolean = activerBoutons AndAlso lignesSansSection > 0
+
+                btnCreerSection.Enabled = peutCreer
+                btnCreerSection.BackColor = If(peutCreer, Color.FromArgb(52, 152, 219), Color.LightGray)
+                btnCreerSection.ForeColor = If(peutCreer, Color.White, Color.DarkGray)
+
+                Console.WriteLine($"   Bouton Créer Section: {If(peutCreer, "ACTIVÉ ✅", "DÉSACTIVÉ ❌")}")
+
+                If Not peutCreer Then
+                    If Not activerBoutons Then
+                        Console.WriteLine($"   Raison: Pas en mode édition")
+                    ElseIf lignesSansSection = 0 Then
+                        Console.WriteLine($"   Raison: Aucune ligne libre disponible")
+                    End If
+                End If
+            End If
+
+            ' 📝 BOUTON MODIFIER SECTION
+            If btnModifierSection IsNot Nothing Then
+                Dim nombreSections As Integer = 0
+                For Each row As DataRow In TableLignesDevis.Rows
+                    If row("TypeLigne").ToString() = "SECTION" Then
+                        nombreSections += 1
+                    End If
+                Next
+
+                Dim peutModifier As Boolean = activerBoutons AndAlso nombreSections > 0
+                btnModifierSection.Enabled = peutModifier
+                btnModifierSection.BackColor = If(peutModifier, Color.FromArgb(243, 156, 18), Color.LightGray)
+                btnModifierSection.ForeColor = If(peutModifier, Color.White, Color.DarkGray)
+
+                Console.WriteLine($"   Bouton Modifier Section: {If(peutModifier, "ACTIVÉ ✅", "DÉSACTIVÉ ❌")} (Sections: {nombreSections})")
+            End If
+
+            ' 🗑️ BOUTON SUPPRIMER SECTION
+            If btnSupprimerSection IsNot Nothing Then
+                Dim nombreSections As Integer = 0
+                For Each row As DataRow In TableLignesDevis.Rows
+                    If row("TypeLigne").ToString() = "SECTION" Then
+                        nombreSections += 1
+                    End If
+                Next
+
+                Dim peutSupprimer As Boolean = activerBoutons AndAlso nombreSections > 0
+                btnSupprimerSection.Enabled = peutSupprimer
+                btnSupprimerSection.BackColor = If(peutSupprimer, Color.FromArgb(231, 76, 60), Color.LightGray)
+                btnSupprimerSection.ForeColor = If(peutSupprimer, Color.White, Color.DarkGray)
+
+                Console.WriteLine($"   Bouton Supprimer Section: {If(peutSupprimer, "ACTIVÉ ✅", "DÉSACTIVÉ ❌")}")
+            End If
+
+            Console.WriteLine("🔧 === FIN DIAGNOSTIC ===")
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur GererEtatBoutonsSections : {ex.Message}")
+        End Try
+    End Sub
+    ' 5. AMÉLIORATION DU RefreshDataGridViewLignes pour highlighting des sections
+    Private Sub RefreshDataGridViewLignesAvecHighlight()
+        Try
+            dgvLignesDevis.Rows.Clear()
+
+            For Each row As DataRow In TableLignesDevis.Rows
+                Dim dgvRow As Integer = dgvLignesDevis.Rows.Add(
+                    row("Designation"),
+                    row("Unite"),
+                    row("Quantite"),
+                    row("PrixUnitaire"),
+                    row("MontantLigne"),
+                    row("TacheID")
+                )
+
+                ' Styliser les lignes de section avec couleur distinctive
+                If row("TypeLigne").ToString() = "SECTION" Then
+                    dgvLignesDevis.Rows(dgvRow).DefaultCellStyle.BackColor = Color.FromArgb(173, 216, 230) ' Bleu clair
+                    dgvLignesDevis.Rows(dgvRow).DefaultCellStyle.Font = New System.Drawing.Font("Segoe UI", 10, FontStyle.Bold)
+                    dgvLignesDevis.Rows(dgvRow).DefaultCellStyle.ForeColor = Color.FromArgb(25, 25, 112) ' Bleu foncé
+                ElseIf Not String.IsNullOrEmpty(row("SectionNom").ToString()) Then
+                    ' Lignes appartenant à une section - couleur très légère
+                    dgvLignesDevis.Rows(dgvRow).DefaultCellStyle.BackColor = Color.FromArgb(248, 252, 255) ' Bleu très pâle
+                End If
+            Next
+
+            Console.WriteLine($"DataGridView rafraîchi avec highlighting ({TableLignesDevis.Rows.Count} lignes)")
+
+        Catch ex As Exception
+            Console.WriteLine($"Erreur RefreshDataGridViewLignesAvecHighlight : {ex.Message}")
+        End Try
+    End Sub
+
+    Private Sub btnFermer_Click(sender As Object, e As EventArgs) Handles btnFermer.Click
+        Me.Close()
+    End Sub
+
+    Private Sub btnAjouterTitre_Click(sender As Object, e As EventArgs) Handles btnAjouterTitre.Click
+        Try
+            ' Demander le texte du titre
+            Dim texteTitre As String = InputBox("Saisissez le texte du titre :" & vbCrLf & vbCrLf &
+                                               "Exemples :" & vbCrLf &
+                                               "• PHASE 1 : FONDATIONS" & vbCrLf &
+                                               "• TRAVAUX PRÉPARATOIRES" & vbCrLf &
+                                               "• FINITIONS INTÉRIEURES",
+                                               "Ajouter un Titre", "")
+
+            If String.IsNullOrWhiteSpace(texteTitre) Then
+                Return ' Annulation
+            End If
+
+            ' Créer la ligne de titre
+            AjouterLigneTitre(texteTitre.Trim())
+
+        Catch ex As Exception
+            MessageBox.Show($"❌ Erreur : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Console.WriteLine($"❌ Erreur btnAjouterTitre : {ex.Message}")
+        End Try
+    End Sub
+
+    Private Sub AjouterLigneTitre(texteTitre As String)
+        Try
+            Console.WriteLine($"🏷️ Ajout titre : '{texteTitre}'")
+
+            Dim titreRow As DataRow = TableLignesDevis.NewRow()
+            titreRow("Designation") = texteTitre.ToUpper()
+            titreRow("Unite") = ""
+            titreRow("Quantite") = 0
+            titreRow("PrixUnitaire") = 0
+            titreRow("MontantLigne") = 0
+            titreRow("TacheID") = 0
+            titreRow("LigneDevisID") = 0
+            titreRow("SectionNom") = ""
+            titreRow("TypeLigne") = "TITRE"
+            titreRow("OrdreAffichage") = TableLignesDevis.Rows.Count + 1
+
+            TableLignesDevis.Rows.Add(titreRow)
+
+            RefreshDataGridViewLignes()
+            CalculerTotauxDevis()
+
+            ' 🔥 CORRECTION : Mettre à jour les boutons
+            GererEtatBoutonsSections()
+
+            MessageBox.Show($"✅ TITRE AJOUTÉ" & vbCrLf & vbCrLf &
+                       $"📋 {texteTitre}",
+                       "Titre créé", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+            Console.WriteLine($"✅ Titre ajouté : '{texteTitre}'")
+
+        Catch ex As Exception
+            MessageBox.Show($"❌ Erreur : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+    Private Sub btnModifierTache_Click(sender As Object, e As EventArgs) Handles btnModifierTache.Click
+        Try
+            ' Vérifier sélection
+            If dgvLignesDevis.CurrentRow Is Nothing OrElse dgvLignesDevis.CurrentRow.IsNewRow Then
+                MessageBox.Show("⚠️ Veuillez sélectionner une ligne de tâche à modifier.",
+                              "Aucune sélection", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+
+            Dim rowIndex As Integer = dgvLignesDevis.CurrentRow.Index
+
+            If rowIndex >= TableLignesDevis.Rows.Count Then
+                MessageBox.Show("❌ Index invalide.", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return
+            End If
+
+            Dim row As DataRow = TableLignesDevis.Rows(rowIndex)
+            Dim typeLigne As String = If(IsDBNull(row("TypeLigne")), "LIGNE", row("TypeLigne").ToString())
+
+            ' Interdire modification des titres et sections
+            If typeLigne = "TITRE" Then
+                MessageBox.Show("🔷 Les titres ne peuvent pas être modifiés via ce bouton." & vbCrLf &
+                              "Supprimez-le et recréez-le.",
+                              "Non autorisé", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+
+            If typeLigne = "SECTION" Then
+                MessageBox.Show("📊 Utilisez 'Modifier Section' pour renommer." & vbCrLf &
+                              "Modifiez les lignes pour changer le montant.",
+                              "Non autorisé", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+
+            ' Ouvrir formulaire modification
+            OuvrirFormulaireModificationTache(row, rowIndex)
+
+        Catch ex As Exception
+            MessageBox.Show($"❌ Erreur : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+    ' ===============================================================================
+    ' BOUTON MODIFIER TITRE
+    ' ===============================================================================
+    Private Sub btnModifierTitre_Click(sender As Object, e As EventArgs) Handles btnModifierTitre.Click
+        Try
+            ' Vérifier sélection
+            If dgvLignesDevis.CurrentRow Is Nothing OrElse dgvLignesDevis.CurrentRow.IsNewRow Then
+                MessageBox.Show("⚠️ Veuillez sélectionner une ligne de TITRE à modifier.",
+                          "Aucune sélection", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+
+            Dim rowIndex As Integer = dgvLignesDevis.CurrentRow.Index
+
+            If rowIndex >= TableLignesDevis.Rows.Count Then
+                MessageBox.Show("❌ Index invalide.", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return
+            End If
+
+            Dim row As DataRow = TableLignesDevis.Rows(rowIndex)
+            Dim typeLigne As String = If(IsDBNull(row("TypeLigne")), "LIGNE", row("TypeLigne").ToString())
+
+            ' Vérifier que c'est bien un TITRE
+            If typeLigne <> "TITRE" Then
+                MessageBox.Show("⚠️ La ligne sélectionnée n'est pas un TITRE." & vbCrLf & vbCrLf &
+                          "Veuillez sélectionner une ligne bleue (🔷 TITRE) pour la modifier.",
+                          "Sélection incorrecte", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+
+            ' Récupérer le texte actuel
+            Dim ancienTexte As String = row("Designation").ToString()
+
+            ' Demander le nouveau texte
+            Dim nouveauTexte As String = InputBox("Modifier le texte du titre :" & vbCrLf & vbCrLf &
+                                             $"Texte actuel :" & vbCrLf &
+                                             $"{ancienTexte}",
+                                             "Modification Titre", ancienTexte)
+
+            If String.IsNullOrWhiteSpace(nouveauTexte) Then
+                Return ' Annulation
+            End If
+
+            nouveauTexte = nouveauTexte.Trim()
+
+            If nouveauTexte = ancienTexte Then
+                MessageBox.Show("ℹ️ Le texte n'a pas changé.", "Information", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+
+            ' Mettre à jour le titre
+            row("Designation") = nouveauTexte.ToUpper() ' En majuscules
+
+            ' Rafraîchir l'affichage
+            RefreshDataGridViewLignes()
+
+            MessageBox.Show($"✅ TITRE MODIFIÉ" & vbCrLf & vbCrLf &
+                       $"Ancien texte :" & vbCrLf &
+                       $"{ancienTexte}" & vbCrLf & vbCrLf &
+                       $"Nouveau texte :" & vbCrLf &
+                       $"{nouveauTexte.ToUpper()}",
+                       "Modification réussie", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+            Console.WriteLine($"Titre modifié : '{ancienTexte}' → '{nouveauTexte}'")
+
+        Catch ex As Exception
+            MessageBox.Show($"❌ Erreur : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Console.WriteLine($"❌ Erreur btnModifierTitre_Click : {ex.Message}")
+        End Try
+    End Sub
+    Private Sub OuvrirFormulaireModificationTache(row As DataRow, rowIndex As Integer)
+        Try
+            Using frmModif As New Form()
+                frmModif.Text = "Modifier la Tâche"
+                frmModif.Size = New Size(500, 380)
+                frmModif.StartPosition = FormStartPosition.CenterParent
+                frmModif.FormBorderStyle = FormBorderStyle.FixedDialog
+                frmModif.MaximizeBox = False
+                frmModif.MinimizeBox = False
+
+                Dim yPos As Integer = 20
+
+                ' DÉSIGNATION
+                Dim lblDesignation As New Label()
+                lblDesignation.Text = "Désignation :"
+                lblDesignation.Location = New Point(20, yPos)
+                lblDesignation.Size = New Size(100, 20)
+                lblDesignation.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+
+                Dim txtDesignation As New TextBox()
+                txtDesignation.Text = row("Designation").ToString()
+                txtDesignation.Location = New Point(130, yPos)
+                txtDesignation.Size = New Size(330, 25)
+                txtDesignation.MaxLength = 255
+                yPos += 35
+
+                ' UNITÉ
+                Dim lblUnite As New Label()
+                lblUnite.Text = "Unité :"
+                lblUnite.Location = New Point(20, yPos)
+                lblUnite.Size = New Size(100, 20)
+                lblUnite.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+
+                Dim txtUnite As New TextBox()
+                txtUnite.Text = If(IsDBNull(row("Unite")), "", row("Unite").ToString())
+                txtUnite.Location = New Point(130, yPos)
+                txtUnite.Size = New Size(100, 25)
+                txtUnite.MaxLength = 50
+                yPos += 35
+
+                ' QUANTITÉ
+                Dim lblQuantite As New Label()
+                lblQuantite.Text = "Quantité :"
+                lblQuantite.Location = New Point(20, yPos)
+                lblQuantite.Size = New Size(100, 20)
+                lblQuantite.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+
+                Dim txtQuantite As New TextBox()
+                txtQuantite.Text = CDec(row("Quantite")).ToString("N2")
+                txtQuantite.Location = New Point(130, yPos)
+                txtQuantite.Size = New Size(100, 25)
+                yPos += 35
+
+                ' PRIX UNITAIRE
+                Dim lblPrixUnitaire As New Label()
+                lblPrixUnitaire.Text = "Prix Unitaire :"
+                lblPrixUnitaire.Location = New Point(20, yPos)
+                lblPrixUnitaire.Size = New Size(100, 20)
+                lblPrixUnitaire.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+
+                Dim txtPrixUnitaire As New TextBox()
+                txtPrixUnitaire.Text = CDec(row("PrixUnitaire")).ToString("N0")
+                txtPrixUnitaire.Location = New Point(130, yPos)
+                txtPrixUnitaire.Size = New Size(150, 25)
+
+                Dim lblFCFA As New Label()
+                lblFCFA.Text = "FCFA"
+                lblFCFA.Location = New Point(290, yPos + 3)
+                lblFCFA.Size = New Size(50, 20)
+                yPos += 35
+
+                ' MONTANT CALCULÉ
+                Dim lblMontantCalcule As New Label()
+                lblMontantCalcule.Text = "Montant calculé :"
+                lblMontantCalcule.Location = New Point(20, yPos)
+                lblMontantCalcule.Size = New Size(110, 20)
+                lblMontantCalcule.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+
+                Dim txtMontantCalcule As New TextBox()
+                txtMontantCalcule.Location = New Point(130, yPos)
+                txtMontantCalcule.Size = New Size(150, 25)
+                txtMontantCalcule.ReadOnly = True
+                txtMontantCalcule.BackColor = Color.LightGray
+                txtMontantCalcule.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+
+                Dim lblFCFA2 As New Label()
+                lblFCFA2.Text = "FCFA"
+                lblFCFA2.Location = New Point(290, yPos + 3)
+                lblFCFA2.Size = New Size(50, 20)
+                yPos += 45
+
+                ' Calcul automatique du montant
+                Dim CalculerMontant As Action = Sub()
+                                                    Try
+                                                        Dim qte As Decimal = 0
+                                                        Dim pu As Decimal = 0
+
+                                                        ' 🔥 CORRECTION : Utiliser CultureInfo français pour accepter la virgule
+                                                        Dim quantiteTexte As String = txtQuantite.Text.Trim().Replace(".", ",")
+                                                        Dim puTexte As String = txtPrixUnitaire.Text.Trim().Replace(" ", "").Replace(".", ",")
+
+                                                        If Decimal.TryParse(quantiteTexte, NumberStyles.Number, New CultureInfo("fr-FR"), qte) AndAlso
+           Decimal.TryParse(puTexte, NumberStyles.Number, New CultureInfo("fr-FR"), pu) Then
+                                                            txtMontantCalcule.Text = (qte * pu).ToString("N0")
+                                                        Else
+                                                            txtMontantCalcule.Text = "0"
+                                                        End If
+                                                    Catch
+                                                        txtMontantCalcule.Text = "0"
+                                                    End Try
+                                                End Sub
+
+                ' Events pour calcul temps réel
+                AddHandler txtQuantite.TextChanged, Sub() CalculerMontant()
+                AddHandler txtPrixUnitaire.TextChanged, Sub() CalculerMontant()
+
+                ' Calcul initial
+                CalculerMontant()
+
+                ' BOUTONS
+                Dim btnEnregistrer As New Button()
+                btnEnregistrer.Text = "💾 Enregistrer"
+                btnEnregistrer.Location = New Point(180, yPos)
+                btnEnregistrer.Size = New Size(120, 35)
+                btnEnregistrer.BackColor = Color.FromArgb(46, 204, 113)
+                btnEnregistrer.ForeColor = Color.White
+                btnEnregistrer.FlatStyle = FlatStyle.Flat
+                btnEnregistrer.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+
+                Dim btnAnnuler As New Button()
+                btnAnnuler.Text = "❌ Annuler"
+                btnAnnuler.Location = New Point(310, yPos)
+                btnAnnuler.Size = New Size(100, 35)
+                btnAnnuler.BackColor = Color.FromArgb(231, 76, 60)
+                btnAnnuler.ForeColor = Color.White
+                btnAnnuler.FlatStyle = FlatStyle.Flat
+                btnAnnuler.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+
+                ' Event Enregistrer
+                AddHandler btnEnregistrer.Click, Sub(s, ev)
+                                                     Try
+                                                         ' Validation
+                                                         If String.IsNullOrWhiteSpace(txtDesignation.Text) Then
+                                                             MessageBox.Show("⚠️ La désignation est obligatoire.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                                                             txtDesignation.Focus()
+                                                             Return
+                                                         End If
+
+                                                         ' 🔥 CORRECTION : Gestion correcte des décimaux avec virgule
+                                                         Dim nouvelleQuantite As Decimal = 0
+                                                         Dim quantiteTexte As String = txtQuantite.Text.Trim().Replace(".", ",") ' Normaliser avec virgule
+
+                                                         If Not Decimal.TryParse(quantiteTexte, NumberStyles.Number, New CultureInfo("fr-FR"), nouvelleQuantite) OrElse nouvelleQuantite <= 0 Then
+                                                             MessageBox.Show("⚠️ Quantité invalide." & vbCrLf & vbCrLf &
+                          "Formats acceptés :" & vbCrLf &
+                          "• 5" & vbCrLf &
+                          "• 5,00" & vbCrLf &
+                          "• 51,2" & vbCrLf &
+                          "• 0,5",
+                          "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                                                             txtQuantite.Focus()
+                                                             txtQuantite.SelectAll()
+                                                             Return
+                                                         End If
+
+                                                         ' 🔥 CORRECTION : Gestion correcte du prix unitaire avec virgule
+                                                         Dim nouveauPU As Decimal = 0
+                                                         Dim puTexte As String = txtPrixUnitaire.Text.Trim().Replace(" ", "").Replace(".", ",") ' Normaliser avec virgule
+
+                                                         If Not Decimal.TryParse(puTexte, NumberStyles.Number, New CultureInfo("fr-FR"), nouveauPU) OrElse nouveauPU <= 0 Then
+                                                             MessageBox.Show("⚠️ Prix unitaire invalide." & vbCrLf & vbCrLf &
+                          "Formats acceptés :" & vbCrLf &
+                          "• 1000" & vbCrLf &
+                          "• 1000,50" & vbCrLf &
+                          "• 25 000" & vbCrLf &
+                          "• 25000,75",
+                          "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                                                             txtPrixUnitaire.Focus()
+                                                             txtPrixUnitaire.SelectAll()
+                                                             Return
+                                                         End If
+
+                                                         ' Mise à jour de la ligne
+                                                         Dim ancienneDesignation As String = row("Designation").ToString()
+                                                         Dim ancienMontant As Decimal = CDec(row("MontantLigne"))
+
+                                                         row("Designation") = txtDesignation.Text.Trim()
+                                                         row("Unite") = txtUnite.Text.Trim()
+                                                         row("Quantite") = nouvelleQuantite
+                                                         row("PrixUnitaire") = nouveauPU
+                                                         row("MontantLigne") = nouvelleQuantite * nouveauPU
+
+                                                         Dim nouveauMontant As Decimal = CDec(row("MontantLigne"))
+
+                                                         ' Recalculer section si nécessaire
+                                                         Dim sectionNom As String = If(IsDBNull(row("SectionNom")), "", row("SectionNom").ToString())
+                                                         If Not String.IsNullOrEmpty(sectionNom) Then
+                                                             RecalculerSousTotal(sectionNom)
+                                                         End If
+
+                                                         ' Rafraîchir
+                                                         RefreshDataGridViewLignes()
+                                                         CalculerTotauxDevis()
+
+                                                         MessageBox.Show($"✅ TÂCHE MODIFIÉE" & vbCrLf & vbCrLf &
+                      $"• Tâche : {txtDesignation.Text}" & vbCrLf &
+                      $"• Quantité : {nouvelleQuantite:N2}" & vbCrLf &
+                      $"• Prix unitaire : {nouveauPU:N0} FCFA" & vbCrLf &
+                      $"• Ancien montant : {ancienMontant:N0} FCFA" & vbCrLf &
+                      $"• Nouveau montant : {nouveauMontant:N0} FCFA",
+                      "Modification réussie", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+                                                         frmModif.DialogResult = DialogResult.OK
+                                                         frmModif.Close()
+
+                                                     Catch ex As Exception
+                                                         MessageBox.Show($"❌ Erreur : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                                                     End Try
+                                                 End Sub
+
+                ' Event Annuler
+                AddHandler btnAnnuler.Click, Sub(s, ev)
+                                                 frmModif.DialogResult = DialogResult.Cancel
+                                                 frmModif.Close()
+                                             End Sub
+
+                ' Ajouter contrôles
+                frmModif.Controls.AddRange({
+                    lblDesignation, txtDesignation,
+                    lblUnite, txtUnite,
+                    lblQuantite, txtQuantite,
+                    lblPrixUnitaire, txtPrixUnitaire, lblFCFA,
+                    lblMontantCalcule, txtMontantCalcule, lblFCFA2,
+                    btnEnregistrer, btnAnnuler
+                })
+
+                frmModif.AcceptButton = btnEnregistrer
+                frmModif.CancelButton = btnAnnuler
+                txtDesignation.Select()
+
+                frmModif.ShowDialog()
+
+            End Using
+
+        Catch ex As Exception
+            MessageBox.Show($"❌ Erreur : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+    Private Sub RecalculerSousTotal(sectionNom As String)
+        Try
+            Console.WriteLine($"🔄 Recalcul sous-total section : '{sectionNom}'")
+
+            ' Calculer le nouveau sous-total
+            Dim sousTotal As Decimal = 0
+            For Each row As DataRow In TableLignesDevis.Rows
+                If row("TypeLigne").ToString() <> "SECTION" AndAlso
+                   row("SectionNom").ToString() = sectionNom Then
+                    sousTotal += CDec(row("MontantLigne"))
+                End If
+            Next
+
+            ' Mettre à jour la ligne de section
+            For Each row As DataRow In TableLignesDevis.Rows
+                If row("TypeLigne").ToString() = "SECTION" AndAlso
+                   row("SectionNom").ToString() = sectionNom Then
+                    row("MontantLigne") = sousTotal
+                    Console.WriteLine($"✅ Sous-total section '{sectionNom}' = {sousTotal:N0} FCFA")
+                    Exit For
+                End If
+            Next
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur recalcul section : {ex.Message}")
+        End Try
+    End Sub
+
+    Private Sub AjouterCelluleTitre(table As PdfPTable, texteTitre As String)
+        Try
+            ' 🔥 CORRECTION : Même taille que les sections (9pt au lieu de 10pt)
+            Dim fontSizeTableau As Single = 9
+            Dim font As Font = FontFactory.GetFont(FontFactory.HELVETICA_BOLD, fontSizeTableau, BaseColor.BLACK)
+
+            Dim cellTitre As New PdfPCell(New Phrase(texteTitre, font))
+            cellTitre.Colspan = 5
+            cellTitre.HorizontalAlignment = Element.ALIGN_LEFT
+            cellTitre.VerticalAlignment = Element.ALIGN_MIDDLE
+
+            ' 🔥 CORRECTION : Même couleur grise que les sections (230, 230, 230) au lieu de bleu
+            cellTitre.BackgroundColor = New BaseColor(230, 230, 230)
+
+            cellTitre.Border = Rectangle.BOX
+            cellTitre.BorderWidth = 0.5F ' 🔥 Même bordure fine que les sections
+            cellTitre.BorderColor = BaseColor.BLACK
+            cellTitre.Padding = 2 ' 🔥 Même padding réduit que les sections
+            cellTitre.MinimumHeight = 0 ' 🔥 Hauteur adaptative
+
+            table.AddCell(cellTitre)
+
+            Console.WriteLine($"PDF Titre ajouté : {texteTitre}")
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur titre PDF : {ex.Message}")
+        End Try
+    End Sub
+    ' ===============================================================================
+    ' STRUCTURE POUR STOCKER UNE TÂCHE MODIFIÉE
+    ' ===============================================================================
+    Public Class TacheMultiple
+        Public Property TacheID As Integer
+        Public Property Designation As String
+        Public Property Unite As String
+        Public Property Quantite As Decimal
+        Public Property PrixUnitaire As Decimal
+        Public Property MontantLigne As Decimal
+        Public Property Ordre As Integer
+    End Class
+
+    ' ===============================================================================
+    ' BOUTON AJOUTER MULTIPLE - EVENT HANDLER
+    ' ===============================================================================
+    Private Sub btnAjouterMultiple_Click(sender As Object, e As EventArgs) Handles btnAjouterMultiple.Click
+        Try
+            Console.WriteLine("📋 === AJOUT MULTIPLE TÂCHES ===")
+
+            ' Ouvrir le formulaire de sélection multiple
+            Dim tachesSelectionnees As List(Of TacheMultiple) = OuvrirFormulaireAjoutMultiple()
+
+            If tachesSelectionnees Is Nothing OrElse tachesSelectionnees.Count = 0 Then
+                Console.WriteLine("⚠️ Aucune tâche sélectionnée")
+                Return
+            End If
+
+            ' Ajouter toutes les tâches dans l'ordre
+            AjouterTachesMultiples(tachesSelectionnees)
+
+        Catch ex As Exception
+            MessageBox.Show($"❌ Erreur : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Console.WriteLine($"❌ Erreur btnAjouterMultiple : {ex.Message}")
+        End Try
+    End Sub
+
+    ' ===============================================================================
+    ' FORMULAIRE AVEC ORDRE DE SÉLECTION NUMÉROTÉ
+    ' ===============================================================================
+    Private Function OuvrirFormulaireAjoutMultiple() As List(Of TacheMultiple)
+        Try
+            Using frmMultiple As New Form()
+                frmMultiple.Text = "Ajouter Plusieurs Tâches"
+                frmMultiple.Size = New Size(1100, 650)
+                frmMultiple.StartPosition = FormStartPosition.CenterParent
+                frmMultiple.FormBorderStyle = FormBorderStyle.Sizable
+                frmMultiple.MinimumSize = New Size(1000, 600)
+
+                ' 🔥 COMPTEUR D'ORDRE DE SÉLECTION (variable partagée)
+                Dim ordreSelectionActuel As Integer = 0
+
+                ' ═══════════════════════════════════════════════════════════
+                ' INSTRUCTIONS
+                ' ═══════════════════════════════════════════════════════════
+                Dim lblInstructions As New Label()
+                lblInstructions.Text = "📋 SÉLECTION AVEC ORDRE NUMÉROTÉ" & vbCrLf & vbCrLf &
+                                  "1️⃣ Cochez les tâches DANS L'ORDRE que vous voulez les ajouter" & vbCrLf &
+                                  "2️⃣ Un NUMÉRO apparaît à côté de chaque coche (1, 2, 3...)" & vbCrLf &
+                                  "3️⃣ Cliquez sur une ligne pour modifier quantité/prix/désignation" & vbCrLf &
+                                  "4️⃣ Les tâches seront ajoutées DANS L'ORDRE DE COCHE"
+                lblInstructions.Location = New Point(20, 10)
+                lblInstructions.Size = New Size(1050, 80)
+                lblInstructions.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Regular)
+                lblInstructions.ForeColor = Color.FromArgb(52, 73, 94)
+
+                ' ═══════════════════════════════════════════════════════════
+                ' DATAGRIDVIEW AVEC COLONNE ORDRE VISIBLE
+                ' ═══════════════════════════════════════════════════════════
+                Dim dgvTaches As New DataGridView()
+                dgvTaches.Location = New Point(20, 100)
+                dgvTaches.Size = New Size(1050, 400)
+                dgvTaches.AllowUserToAddRows = False
+                dgvTaches.AllowUserToDeleteRows = False
+                dgvTaches.SelectionMode = DataGridViewSelectionMode.FullRowSelect
+                dgvTaches.MultiSelect = False
+                dgvTaches.AutoGenerateColumns = False
+                dgvTaches.RowHeadersWidth = 30
+
+                ' 🔥 COLONNES AVEC ORDRE DE SÉLECTION VISIBLE
+                Dim colSelect As New DataGridViewCheckBoxColumn()
+                colSelect.Name = "Selectionner"
+                colSelect.HeaderText = "✓"
+                colSelect.Width = 40
+                colSelect.ReadOnly = False
+
+                ' 🔥 NOUVELLE COLONNE : Ordre de sélection
+                Dim colOrdreSelection As New DataGridViewTextBoxColumn()
+                colOrdreSelection.Name = "OrdreSelection"
+                colOrdreSelection.HeaderText = "N°"
+                colOrdreSelection.Width = 45
+                colOrdreSelection.ReadOnly = True
+                colOrdreSelection.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter
+                colOrdreSelection.DefaultCellStyle.Font = New System.Drawing.Font("Segoe UI", 10, FontStyle.Bold)
+                colOrdreSelection.DefaultCellStyle.ForeColor = Color.FromArgb(46, 204, 113)
+                colOrdreSelection.DefaultCellStyle.BackColor = Color.FromArgb(240, 255, 240)
+
+                Dim colDesignation As New DataGridViewTextBoxColumn()
+                colDesignation.Name = "Designation"
+                colDesignation.HeaderText = "DÉSIGNATION"
+                colDesignation.Width = 340
+                colDesignation.ReadOnly = False
+
+                Dim colUnite As New DataGridViewTextBoxColumn()
+                colUnite.Name = "Unite"
+                colUnite.HeaderText = "UNITÉ"
+                colUnite.Width = 80
+                colUnite.ReadOnly = False
+
+                Dim colQuantite As New DataGridViewTextBoxColumn()
+                colQuantite.Name = "Quantite"
+                colQuantite.HeaderText = "QUANTITÉ"
+                colQuantite.Width = 100
+                colQuantite.ReadOnly = False
+                colQuantite.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight
+
+                Dim colPrixUnitaire As New DataGridViewTextBoxColumn()
+                colPrixUnitaire.Name = "PrixUnitaire"
+                colPrixUnitaire.HeaderText = "PRIX UNITAIRE"
+                colPrixUnitaire.Width = 140
+                colPrixUnitaire.ReadOnly = False
+                colPrixUnitaire.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight
+
+                Dim colMontant As New DataGridViewTextBoxColumn()
+                colMontant.Name = "Montant"
+                colMontant.HeaderText = "MONTANT (FCFA)"
+                colMontant.Width = 140
+                colMontant.ReadOnly = True
+                colMontant.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight
+                colMontant.DefaultCellStyle.BackColor = Color.LightGray
+
+                Dim colTacheID As New DataGridViewTextBoxColumn()
+                colTacheID.Name = "TacheID"
+                colTacheID.HeaderText = "ID"
+                colTacheID.Visible = False
+
+                ' 🔥 AJOUTER TOUTES LES COLONNES (avec OrdreSelection)
+                dgvTaches.Columns.AddRange({colSelect, colOrdreSelection, colDesignation, colUnite, colQuantite, colPrixUnitaire, colMontant, colTacheID})
+
+                ' Style
+                dgvTaches.ColumnHeadersDefaultCellStyle.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+                dgvTaches.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(52, 152, 219)
+                dgvTaches.ColumnHeadersDefaultCellStyle.ForeColor = Color.White
+                dgvTaches.EnableHeadersVisualStyles = False
+
+                ' ═══════════════════════════════════════════════════════════
+                ' REMPLIR AVEC LES TÂCHES
+                ' ═══════════════════════════════════════════════════════════
+                Dim dtTaches As DataTable = DbHelper.GetData(
+                "SELECT TacheID, Designation, Unite, PrixUnitaire FROM TachesPredefinies ORDER BY Designation",
+                New SqlParameter() {})
+
+                For Each row As DataRow In dtTaches.Rows
+                    dgvTaches.Rows.Add(
+                    False,                                                      ' Sélectionner
+                    "",                                                         ' 🔥 OrdreSelection (vide par défaut)
+                    row("Designation").ToString(),                              ' Désignation
+                    If(IsDBNull(row("Unite")), "", row("Unite").ToString()),   ' Unité
+                    1D,                                                        ' Quantité
+                    If(IsDBNull(row("PrixUnitaire")), 0, CDec(row("PrixUnitaire"))), ' Prix
+                    If(IsDBNull(row("PrixUnitaire")), 0, CDec(row("PrixUnitaire"))), ' Montant
+                    CInt(row("TacheID"))                                       ' TacheID
+                )
+                Next
+
+                ' ═══════════════════════════════════════════════════════════
+                ' 🔥 GESTION DE L'ORDRE DE SÉLECTION
+                ' ═══════════════════════════════════════════════════════════
+                AddHandler dgvTaches.CellValueChanged, Sub(s, ev)
+                                                           Try
+                                                               If ev.ColumnIndex = dgvTaches.Columns("Selectionner").Index Then
+                                                                   Dim row As DataGridViewRow = dgvTaches.Rows(ev.RowIndex)
+                                                                   Dim estCoche As Boolean = CBool(row.Cells("Selectionner").Value)
+
+                                                                   If estCoche Then
+                                                                       ' ✅ COCHÉ : Attribuer le prochain numéro
+                                                                       ordreSelectionActuel += 1
+                                                                       row.Cells("OrdreSelection").Value = ordreSelectionActuel.ToString()
+                                                                       row.Cells("OrdreSelection").Style.BackColor = Color.FromArgb(240, 255, 240)
+                                                                       Console.WriteLine($"✅ Tâche cochée en position {ordreSelectionActuel}: {row.Cells("Designation").Value}")
+                                                                   Else
+                                                                       ' ❌ DÉCOCHÉ : Retirer le numéro et réorganiser
+                                                                       Dim ancienOrdre As Integer = 0
+                                                                       If Integer.TryParse(row.Cells("OrdreSelection").Value?.ToString(), ancienOrdre) Then
+                                                                           row.Cells("OrdreSelection").Value = ""
+                                                                           row.Cells("OrdreSelection").Style.BackColor = Color.White
+
+                                                                           ' Réorganiser les numéros suivants
+                                                                           For Each autreRow As DataGridViewRow In dgvTaches.Rows
+                                                                               Dim autreOrdre As Integer = 0
+                                                                               If Integer.TryParse(autreRow.Cells("OrdreSelection").Value?.ToString(), autreOrdre) Then
+                                                                                   If autreOrdre > ancienOrdre Then
+                                                                                       ' Décaler vers le bas
+                                                                                       autreRow.Cells("OrdreSelection").Value = (autreOrdre - 1).ToString()
+                                                                                   End If
+                                                                               End If
+                                                                           Next
+
+                                                                           ' Décrémenter le compteur
+                                                                           ordreSelectionActuel -= 1
+                                                                           Console.WriteLine($"❌ Tâche décochée - Réorganisation effectuée")
+                                                                       End If
+                                                                   End If
+                                                               End If
+                                                           Catch ex As Exception
+                                                               Console.WriteLine($"❌ Erreur gestion ordre: {ex.Message}")
+                                                           End Try
+                                                       End Sub
+
+                AddHandler dgvTaches.CurrentCellDirtyStateChanged, Sub(s, ev)
+                                                                       If dgvTaches.IsCurrentCellDirty Then
+                                                                           dgvTaches.CommitEdit(DataGridViewDataErrorContexts.Commit)
+                                                                       End If
+                                                                   End Sub
+
+                ' ═══════════════════════════════════════════════════════════
+                ' CALCUL AUTOMATIQUE DU MONTANT
+                ' ═══════════════════════════════════════════════════════════
+                AddHandler dgvTaches.CellEndEdit, Sub(s, ev)
+                                                      Try
+                                                          If ev.ColumnIndex = dgvTaches.Columns("Quantite").Index OrElse
+                                                         ev.ColumnIndex = dgvTaches.Columns("PrixUnitaire").Index Then
+
+                                                              Dim rowEdit As DataGridViewRow = dgvTaches.Rows(ev.RowIndex)
+                                                              Dim quantite As Decimal = 0
+                                                              Dim prixUnitaire As Decimal = 0
+
+                                                              If Decimal.TryParse(rowEdit.Cells("Quantite").Value?.ToString(), quantite) AndAlso
+                                                             Decimal.TryParse(rowEdit.Cells("PrixUnitaire").Value?.ToString(), prixUnitaire) Then
+                                                                  rowEdit.Cells("Montant").Value = (quantite * prixUnitaire).ToString("N0")
+                                                              End If
+                                                          End If
+                                                      Catch ex As Exception
+                                                          Console.WriteLine($"Erreur calcul : {ex.Message}")
+                                                      End Try
+                                                  End Sub
+
+                ' ═══════════════════════════════════════════════════════════
+                ' LABEL TOTAL
+                ' ═══════════════════════════════════════════════════════════
+                Dim lblTotalSelectionne As New Label()
+                lblTotalSelectionne.Location = New Point(20, 510)
+                lblTotalSelectionne.Size = New Size(800, 25)
+                lblTotalSelectionne.Font = New System.Drawing.Font("Segoe UI", 11, FontStyle.Bold)
+                lblTotalSelectionne.ForeColor = Color.FromArgb(46, 204, 113)
+                lblTotalSelectionne.Text = "💰 Total sélectionné : 0 FCFA | 0 tâche(s)"
+
+                ' Mise à jour du total
+                Dim MettreAJourTotal As Action = Sub()
+                                                     Try
+                                                         Dim total As Decimal = 0
+                                                         Dim nombreTaches As Integer = 0
+
+                                                         For Each row As DataGridViewRow In dgvTaches.Rows
+                                                             If CBool(row.Cells("Selectionner").Value) = True Then
+                                                                 nombreTaches += 1
+                                                                 Dim montant As Decimal = 0
+                                                                 If Decimal.TryParse(row.Cells("Montant").Value?.ToString()?.Replace(" ", ""), montant) Then
+                                                                     total += montant
+                                                                 End If
+                                                             End If
+                                                         Next
+
+                                                         lblTotalSelectionne.Text = $"💰 Total sélectionné : {total:N0} FCFA | {nombreTaches} tâche(s)"
+                                                     Catch ex As Exception
+                                                         Console.WriteLine($"Erreur MAJ total : {ex.Message}")
+                                                     End Try
+                                                 End Sub
+
+                ' Déclencher la MAJ du total après changement de sélection
+                AddHandler dgvTaches.CellValueChanged, Sub(s, ev)
+                                                           If ev.ColumnIndex = dgvTaches.Columns("Selectionner").Index OrElse
+                                                          ev.ColumnIndex = dgvTaches.Columns("Montant").Index Then
+                                                               MettreAJourTotal()
+                                                           End If
+                                                       End Sub
+
+                ' ═══════════════════════════════════════════════════════════
+                ' BOUTONS
+                ' ═══════════════════════════════════════════════════════════
+                Dim btnToutCocher As New Button()
+                btnToutCocher.Text = "✅ Tout cocher"
+                btnToutCocher.Location = New Point(20, 545)
+                btnToutCocher.Size = New Size(120, 35)
+                btnToutCocher.BackColor = Color.FromArgb(52, 152, 219)
+                btnToutCocher.ForeColor = Color.White
+                btnToutCocher.FlatStyle = FlatStyle.Flat
+                btnToutCocher.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+
+                AddHandler btnToutCocher.Click, Sub()
+                                                    ' Réinitialiser le compteur
+                                                    ordreSelectionActuel = 0
+                                                    For Each row As DataGridViewRow In dgvTaches.Rows
+                                                        row.Cells("Selectionner").Value = True
+                                                    Next
+                                                    MettreAJourTotal()
+                                                End Sub
+
+                Dim btnToutDecocher As New Button()
+                btnToutDecocher.Text = "❌ Tout décocher"
+                btnToutDecocher.Location = New Point(150, 545)
+                btnToutDecocher.Size = New Size(130, 35)
+                btnToutDecocher.BackColor = Color.FromArgb(231, 76, 60)
+                btnToutDecocher.ForeColor = Color.White
+                btnToutDecocher.FlatStyle = FlatStyle.Flat
+                btnToutDecocher.Font = New System.Drawing.Font("Segoe UI", 9, FontStyle.Bold)
+
+                AddHandler btnToutDecocher.Click, Sub()
+                                                      ordreSelectionActuel = 0
+                                                      For Each row As DataGridViewRow In dgvTaches.Rows
+                                                          row.Cells("Selectionner").Value = False
+                                                          row.Cells("OrdreSelection").Value = ""
+                                                          row.Cells("OrdreSelection").Style.BackColor = Color.White
+                                                      Next
+                                                      MettreAJourTotal()
+                                                  End Sub
+
+                Dim btnAjouterTout As New Button()
+                btnAjouterTout.Text = "💾 Ajouter Toutes"
+                btnAjouterTout.Location = New Point(850, 545)
+                btnAjouterTout.Size = New Size(140, 35)
+                btnAjouterTout.BackColor = Color.FromArgb(46, 204, 113)
+                btnAjouterTout.ForeColor = Color.White
+                btnAjouterTout.FlatStyle = FlatStyle.Flat
+                btnAjouterTout.Font = New System.Drawing.Font("Segoe UI", 10, FontStyle.Bold)
+
+                Dim btnAnnuler As New Button()
+                btnAnnuler.Text = "Annuler"
+                btnAnnuler.Location = New Point(1000, 545)
+                btnAnnuler.Size = New Size(70, 35)
+                btnAnnuler.BackColor = Color.Gray
+                btnAnnuler.ForeColor = Color.White
+                btnAnnuler.FlatStyle = FlatStyle.Flat
+
+                Dim tachesChoisies As List(Of TacheMultiple) = Nothing
+
+                AddHandler btnAjouterTout.Click, Sub(s, ev)
+                                                     Try
+                                                         tachesChoisies = New List(Of TacheMultiple)
+
+                                                         For Each row As DataGridViewRow In dgvTaches.Rows
+                                                             If CBool(row.Cells("Selectionner").Value) = True Then
+                                                                 ' Validation
+                                                                 Dim quantite As Decimal = 0
+                                                                 Dim prixUnitaire As Decimal = 0
+
+                                                                 If Not Decimal.TryParse(row.Cells("Quantite").Value?.ToString(), quantite) OrElse quantite <= 0 Then
+                                                                     MessageBox.Show($"⚠️ Quantité invalide" & vbCrLf &
+                                                                               $"Tâche N°{row.Cells("OrdreSelection").Value}: {row.Cells("Designation").Value}",
+                                                                               "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                                                                     Return
+                                                                 End If
+
+                                                                 If Not Decimal.TryParse(row.Cells("PrixUnitaire").Value?.ToString(), prixUnitaire) OrElse prixUnitaire <= 0 Then
+                                                                     MessageBox.Show($"⚠️ Prix unitaire invalide" & vbCrLf &
+                                                                               $"Tâche N°{row.Cells("OrdreSelection").Value}: {row.Cells("Designation").Value}",
+                                                                               "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                                                                     Return
+                                                                 End If
+
+                                                                 ' 🔥 Récupérer l'ordre de sélection
+                                                                 Dim ordreSelection As Integer = 0
+                                                                 Integer.TryParse(row.Cells("OrdreSelection").Value?.ToString(), ordreSelection)
+
+                                                                 ' Ajouter à la liste avec l'ordre de sélection
+                                                                 tachesChoisies.Add(New TacheMultiple With {
+                                                                 .TacheID = CInt(row.Cells("TacheID").Value),
+                                                                 .Designation = row.Cells("Designation").Value.ToString(),
+                                                                 .Unite = row.Cells("Unite").Value?.ToString(),
+                                                                 .Quantite = quantite,
+                                                                 .PrixUnitaire = prixUnitaire,
+                                                                 .MontantLigne = quantite * prixUnitaire,
+                                                                 .Ordre = ordreSelection ' 🔥 ORDRE DE SÉLECTION !
+                                                             })
+                                                             End If
+                                                         Next
+
+                                                         If tachesChoisies.Count = 0 Then
+                                                             MessageBox.Show("⚠️ Veuillez sélectionner au moins une tâche.",
+                                                                       "Aucune sélection", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                                                             Return
+                                                         End If
+
+                                                         frmMultiple.DialogResult = DialogResult.OK
+                                                         frmMultiple.Close()
+
+                                                     Catch ex As Exception
+                                                         MessageBox.Show($"❌ Erreur : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                                                     End Try
+                                                 End Sub
+
+                AddHandler btnAnnuler.Click, Sub(s, ev)
+                                                 tachesChoisies = Nothing
+                                                 frmMultiple.DialogResult = DialogResult.Cancel
+                                                 frmMultiple.Close()
+                                             End Sub
+
+                ' ═══════════════════════════════════════════════════════════
+                ' AJOUTER TOUS LES CONTRÔLES
+                ' ═══════════════════════════════════════════════════════════
+                frmMultiple.Controls.AddRange({
+                lblInstructions, dgvTaches, lblTotalSelectionne,
+                btnToutCocher, btnToutDecocher, btnAjouterTout, btnAnnuler
+            })
+
+                ' ═══════════════════════════════════════════════════════════
+                ' AFFICHER
+                ' ═══════════════════════════════════════════════════════════
+                If frmMultiple.ShowDialog() = DialogResult.OK Then
+                    Return tachesChoisies
+                Else
+                    Return Nothing
+                End If
+
+            End Using
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur formulaire : {ex.Message}")
+            MessageBox.Show($"❌ Erreur : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Return Nothing
+        End Try
+    End Function
+
+    ' ===============================================================================
+    ' AJOUTER LES TÂCHES DANS L'ORDRE DE SÉLECTION
+    ' ===============================================================================
+    Private Sub AjouterTachesMultiples(taches As List(Of TacheMultiple))
+        Try
+            Console.WriteLine($"📥 Ajout de {taches.Count} tâches multiples...")
+
+            Dim tachesAjoutees As Integer = 0
+            Dim montantTotal As Decimal = 0
+
+            ' 🔥 TRIER PAR ORDRE DE SÉLECTION (pas ordre visuel !)
+            Dim tachesTriees = taches.OrderBy(Function(t) t.Ordre).ToList()
+
+            For Each tache In tachesTriees
+                Try
+                    Dim newRow As DataRow = TableLignesDevis.NewRow()
+                    newRow("Designation") = tache.Designation
+                    newRow("Unite") = If(String.IsNullOrWhiteSpace(tache.Unite), "", tache.Unite)
+                    newRow("Quantite") = tache.Quantite
+                    newRow("PrixUnitaire") = tache.PrixUnitaire
+                    newRow("MontantLigne") = tache.MontantLigne
+                    newRow("TacheID") = tache.TacheID
+                    newRow("LigneDevisID") = 0
+                    newRow("SectionNom") = ""
+                    newRow("TypeLigne") = "LIGNE"
+                    newRow("OrdreAffichage") = TableLignesDevis.Rows.Count + 1
+                    newRow("EstLibreDefinitif") = False
+
+                    TableLignesDevis.Rows.Add(newRow)
+
+                    tachesAjoutees += 1
+                    montantTotal += tache.MontantLigne
+
+                    Console.WriteLine($"  ✅ N°{tache.Ordre}: {tache.Designation} : {tache.Quantite:N2} × {tache.PrixUnitaire:N0} = {tache.MontantLigne:N0}")
+
+                Catch rowEx As Exception
+                    Console.WriteLine($"  ❌ Erreur tâche '{tache.Designation}' : {rowEx.Message}")
+                    Continue For
+                End Try
+            Next
+
+            ' Rafraîchir l'affichage
+            RefreshDataGridViewLignes()
+            CalculerTotauxDevis()
+            GererEtatBoutonsSections()
+
+            ' Message de confirmation simplifié
+            MessageBox.Show($"📊 Nombre de tâches : {tachesAjoutees}" & vbCrLf &
+                $"💰 Montant total : {montantTotal:N0} FCFA",
+                "Confirmation", MessageBoxButtons.OK, MessageBoxIcon.Information)
+
+            Console.WriteLine($"✅ {tachesAjoutees} tâches ajoutées - Total : {montantTotal:N0} FCFA")
+
+        Catch ex As Exception
+            MessageBox.Show($"❌ Erreur ajout : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Console.WriteLine($"❌ Erreur AjouterTachesMultiples : {ex.Message}")
+        End Try
+    End Sub
+    ' ===============================================================================
+    ' CALCUL DU TOTAL POUR LES LIGNES FILTRÉES - VERSION CORRIGÉE
+    ' ===============================================================================
+    Private Sub CalculerTotalFiltre()
+        Try
+            Dim totalFiltre As Decimal = 0
+            Dim nombreLignesVisibles As Integer = 0
+
+            ' 🔥 RÉCUPÉRER LA DATATABLE SOURCE (comme FormFacture)
+            Dim dt As DataTable = TryCast(dgvLignesDevis.DataSource, DataTable)
+
+            If dt IsNot Nothing Then
+                ' Parcourir la DataTable source
+                For Each row As DataRow In dt.Rows
+                    If Not IsDBNull(row("MontantLigne")) Then
+                        totalFiltre += CDec(row("MontantLigne"))
+                        nombreLignesVisibles += 1
+                    End If
+                Next
+            Else
+                ' Fallback : parcourir TableLignesDevis
+                For Each row As DataRow In TableLignesDevis.Rows
+                    If Not IsDBNull(row("MontantLigne")) Then
+                        totalFiltre += CDec(row("MontantLigne"))
+                        nombreLignesVisibles += 1
+                    End If
+                Next
+            End If
+
+            ' Afficher le résultat
+            If lblTotalFiltre IsNot Nothing Then
+                If nombreLignesVisibles > 0 Then
+                    lblTotalFiltre.Text = $"💰 Total lignes : {totalFiltre:N0} FCFA ({nombreLignesVisibles} lignes)"
+                    lblTotalFiltre.ForeColor = Color.FromArgb(39, 174, 96)
+                    lblTotalFiltre.Font = New System.Drawing.Font(lblTotalFiltre.Font, FontStyle.Bold)
+                Else
+                    lblTotalFiltre.Text = ""
+                End If
+            End If
+
+            Console.WriteLine($"✅ Total calculé: {totalFiltre:N0} FCFA ({nombreLignesVisibles} lignes)")
+
+        Catch ex As Exception
+            Console.WriteLine($"❌ Erreur calcul total: {ex.Message}")
+        End Try
+    End Sub
